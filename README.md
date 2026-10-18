@@ -2,7 +2,7 @@
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
-The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has been verified with fake local CLIs; authenticated model execution and native named-agent discovery remain unverified.
+The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has fake-process coverage and one [authenticated Codex smoke validation](docs/guardian-live-validation.md). Claude Code execution and native named-agent discovery remain unverified.
 
 ## Repository Layout
 

@@ -3,7 +3,7 @@
 - Status: Accepted design baseline
 - Design version: 1
 - Acceptance: User accepted the initial version on 2026-10-18.
-- Implementation: Local deterministic controller, guardian role instructions, authorized runtime planning, and a foreground CLI launcher implemented. Child-process heartbeats and cancellation are tested with fake CLIs; authenticated provider execution, automatic diagnosis, and crash recovery remain unverified or pending.
+- Implementation: Local deterministic controller, guardian role instructions, authorized runtime planning, and a foreground CLI launcher implemented. One authenticated Codex smoke test completed with host pulses; cancellation has fake-process coverage. Claude Code execution, final evidence handoff, automatic diagnosis, and crash recovery remain unverified or pending.
 - Scope: Proposed orchestration and resource supervision for agent tasks.
 
 This document records the accepted version 1 design baseline. Acceptance preserves the design for subsequent implementation; it does not certify an independent audit, register a guardian agent, change the six specialist roles, grant delegation, or modify project configuration. The current [shared agent contract](../../agents/README.md) and [runtime policy](../../agents/runtime-policy.md) remain the governing instructions until the integration is implemented and verified.
