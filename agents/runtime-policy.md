@@ -1,0 +1,25 @@
+# Runtime Selection Policy
+
+Role instructions are provider-neutral Markdown. They do not install native agents, assign tool permissions, or select a runtime model by themselves.
+
+## Selection
+
+Use the consuming project's confirmed runtime preferences and available host capabilities. Do not copy source-project model identifiers, provider aliases, reasoning levels, or account assumptions as universal defaults.
+
+When runtime choices matter and are not established, the coordinator records the available host, supported settings, selected per-role settings, and applicable cost constraints in `PROJECT_CONFIG.md`. Resolve routine choices within delegated authority and ask only for user-owned preferences or commitments. Runtime preferences are optional for a project using manual role handoffs; their absence must not block unrelated design work.
+
+Keep shared role bodies separate from provider-specific launch adapters. Before adding adapters, verify their configuration format, discovery behavior, supported settings, and account availability in the actual host. YAML or TOML syntax alone does not prove discovery or a successful launch.
+
+The reusable repository supplies Codex and Claude Code adapter templates that inherit host settings until a project chooses explicit settings. Follow the runtime setup guide copied to `docs/runtime-adapters.md` when installing native definitions. Changing model preferences in Markdown alone does not reconfigure an installed adapter or a running session; reconcile the native configuration and verify the next launch.
+
+## Launch and Escalation
+
+Supply the assigned target, write paths, accepted decisions, governing revisions, completion criteria, and handoff requirements. Launch only when delegation is authorized. Preserve separate author and auditor contexts.
+
+Select runtime settings before launch. A prose request does not change a running model. If settings are unavailable, report the requested settings and observed failure; do not silently substitute an audit runtime or claim unconfirmed settings.
+
+Escalate for a concrete unresolved reasoning problem within the project's authority and budget. Return the problem and completed work for a properly configured launch rather than starting a nested CLI merely to switch settings. Keep requested and confirmed runtime facts distinct.
+
+## Calibration
+
+When available, record settings, elapsed time, usage, actionable findings, repair cycles, and later regressions. Compare representative tasks before claiming one configuration is more effective. Do not reduce review coverage to meet a usage target or call unmeasured assignments benchmark-proven.

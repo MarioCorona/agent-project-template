@@ -1,0 +1,66 @@
+# Project Bootstrap CLI
+
+The agent conducts the configuration conversation, in Spanish by default, and records prose answers in English. The CLI inspects persisted answers and applies file operations; it never prompts on stdin, executes configured commands, runs a model, commits, or pushes. Python 3.11 or later is required; the CLI uses only the standard library.
+
+## 1. Inspect Context and Missing Answers
+
+From this template repository:
+
+```sh
+python3 scripts/initialize_project.py inspect --target /path/to/project
+```
+
+This command does not create the target directory. It returns saved answers, missing question keys, and up to 100 existing root entries as JSON. The agent must read relevant existing project files and instructions before asking; the directory inventory alone is not a project analysis. Reuse confirmed facts and user decisions instead of asking them again. Resolve routine technical choices within existing authority and present only user-owned decisions to the user.
+
+The configuration covers project identity and scope, technologies and deferred choices, independent HLD and LLD approval authorities, verification requirements, Git policies, and runtime selection. Agent approval criteria are requested only for a design type whose authority is `agents`. An empty `native_tools` list explicitly selects manual handoffs. Native runtime questions apply only to selected native tools.
+
+## 2. Save Confirmed Answers
+
+Write a JSON object of confirmed answers to a temporary file, then run:
+
+```sh
+python3 scripts/initialize_project.py configure --target /path/to/project --answers /path/to/answers.json
+```
+
+Use the [illustrative answer file](../examples/bootstrap-answers.json) for the accepted field names and types, not as project defaults or permission. Partial answers are allowed. Existing answers are retained unless the patch explicitly changes them; nested per-role runtime patches preserve other saved roles and settings. `inspect` in a new process asks only for remaining fields. Unknown keys, duplicate JSON keys, invalid types, and unsupported choices fail before writing.
+
+The root `PROJECT_CONFIG.md` stores one authoritative JSON block between `agent-project-config:start` and `agent-project-config:end` markers, with `schema_version: 1` and an `answers` object. Null or missing fields are unanswered. The JSON is documentation and data, never executable input. Keep all prose values in English; the agent is responsible for translation and meaning, as the CLI does not detect language.
+
+Other configuration notes are preserved. For older configuration files, only unambiguous project identity, technology, and Git bullet fields are imported automatically. The agent reconciles remaining facts and any legacy summaries with the managed block. Do not manually duplicate or corrupt its markers. An invalid existing managed block fails without replacement.
+
+## 3. Review and Apply
+
+```sh
+python3 scripts/initialize_project.py apply --target /path/to/project --dry-run
+python3 scripts/initialize_project.py apply --target /path/to/project
+```
+
+Apply requires complete applicable configuration. The dry run plans file operations without writing. Apply creates missing directories and files and classifies existing files as `unchanged` or `preserve`; it never replaces a differing project file. Destination symlinks and file/directory collisions are rejected during preflight, before generation. This is an initializer, not a transactional deployment system; an unexpected I/O failure may leave safely created files that a later run can inspect and complete.
+
+The generated HLD remains `Draft`. Purpose, scope, technologies, and completion requirements are populated where confirmed; architecture, setup details, and other unmade design decisions remain explicitly unfinished. Individual LLDs, ADRs, and audit reports are not fabricated. Their reusable templates are copied as templates, not approved records.
+
+Install only the selected native tool adapters. `inherit` leaves their template model behavior unchanged. For `explicit`, provide `runtime_settings` keyed by provider, then each of the six role names, with nonempty `model` and `effort` strings. Omit unknown nested settings until confirmed; apply waits until each selected role has both. Use provider-supported choices checked in the target host. The CLI validates structure and renders strings safely; it does not establish model availability or account access.
+
+The adapter validator is copied to the project. For example:
+
+```sh
+python3 /path/to/project/scripts/validate_adapters.py --project /path/to/project --providers codex claude
+```
+
+Use only the selected providers after `--providers`. An empty selection checks shared role files without expecting native adapters. Additional project agents may coexist with the six required roles.
+
+## 4. Reconcile and Resume
+
+Exit codes:
+
+- `0`: inspection, configuration, clean planning, or initialization completed.
+- `1`: invalid configuration, an unsafe destination, or an execution error. Inspect the JSON error and preserve existing work.
+- `2`: generated candidates differ from existing files, preserved adapters fail static validation, or unselected provider directories remain installed. Review the JSON result; do not report initialization as fully reconciled.
+
+The agent reviews preserved files and merges required changes under existing authorization. It asks the user only when an actual user-owned decision is unresolved. Inspect the diff before replacing a customized file. New runtime choices do not silently overwrite existing adapters or remove old provider definitions; reconcile those files and verify their actual settings separately.
+
+After reconciliation, project-owned content will often differ from the original template. A later apply may report it again; byte equality with a generic template is not a requirement for a mature project. Preserve intentional customizations and record what was reviewed in the task handoff rather than forcing the file back to the template.
+
+Use `configure` with a new partial answer file whenever preferences change, or edit values within the authoritative block directly. Explain the impact on pending designs, checks, and runtime definitions. Never infer a new approval or Git permission from the example or from a successful bootstrap.
+
+Two consecutive applies on an untouched generated project produce identical file bytes. Native discovery and model execution remain separate from this static bootstrap verification; see the [runtime guide](runtime-adapters.md).

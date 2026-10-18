@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Inspect, configure, and initialize projects without overwriting existing work."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+try:
+    from .validate_adapters import ROLES, validate
+except ImportError:
+    from validate_adapters import ROLES, validate
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+START = '<!-- agent-project-config:start -->'
+END = '<!-- agent-project-config:end -->'
+QUESTIONS = {
+    'name': 'What is the project name?',
+    'purpose': 'What is the project purpose?',
+    'scope': 'What is the initial scope?',
+    'project_type': 'What kind of project is this?',
+    'technologies': 'Which technologies are selected, or explicitly not applicable?',
+    'deferred_technologies': 'Which technology decisions are intentionally deferred, or None?',
+    'hld_approval': 'Who approves the HLD: user or agents?',
+    'hld_criteria': 'Under which criteria may agents approve the HLD?',
+    'lld_approval': 'Who approves LLDs: user or agents?',
+    'lld_criteria': 'Under which criteria may agents approve LLDs?',
+    'verification_checks': 'Which commands or manual checks are required before completion?',
+    'branch_policy': 'What branch policy applies?',
+    'commit_policy': 'When may the coordinator commit?',
+    'push_policy': 'When may the coordinator push?',
+    'native_tools': 'Which native tools will be used: codex, claude, both, or an empty list for manual handoffs?',
+    'runtime_profile': 'Should native agents inherit parent settings or use explicit per-role settings?',
+    'runtime_settings': 'What model and effort should each selected provider use for each of the six roles?',
+    'delegation_scope': 'What delegation is authorized?',
+    'cost_policy': 'What cost limits and runtime escalation authority apply?',
+}
+LIST_FIELDS = {'verification_checks', 'native_tools'}
+CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy'}
+PENDING = {'pending', 'not configured', 'pending initialization'}
+
+
+def fail(message):
+    raise ValueError(message)
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            fail(f'Duplicate JSON key: {key}')
+        result[key] = value
+    return result
+
+
+def load_json(text):
+    return json.loads(text, object_pairs_hook=unique_object)
+
+
+def safe_path(root, relative):
+    """Reject symlinked destinations, including directory ancestors."""
+    current = root
+    for part in Path(relative).parts:
+        if part in ('..', '/'):
+            fail(f'Invalid relative path: {relative}')
+        current = current / part
+        if current.is_symlink():
+            fail(f'Refusing symlinked destination: {current}')
+    return current
+
+
+def read_configuration(root):
+    path = safe_path(root, 'PROJECT_CONFIG.md')
+    if not path.exists():
+        return {}, ''
+    text = path.read_text()
+    if START not in text and END not in text:
+        # Import only unambiguous legacy fields. Other notes stay untouched.
+        labels = {'Name': 'name', 'Purpose': 'purpose', 'Initial scope': 'scope',
+                  'Project type': 'project_type', 'Selected technologies': 'technologies',
+                  'Technology decisions intentionally left open': 'deferred_technologies',
+                  'Branch policy': 'branch_policy', 'Commit policy': 'commit_policy', 'Push policy': 'push_policy'}
+        answers = {}
+        for line in text.splitlines():
+            match = re.fullmatch(r'- ([^:]+): (.+)', line)
+            if match and match[1] in labels and match[2].strip().lower() not in PENDING:
+                key = labels[match[1]]
+                if key in answers:
+                    fail(f'Duplicate legacy configuration field: {key}')
+                answers[key] = match[2].strip()
+        return answers, text
+    if text.count(START) != 1 or text.count(END) != 1:
+        fail('Configuration must contain exactly one managed block')
+    block = text.split(START, 1)[1].split(END, 1)[0].strip()
+    match = re.fullmatch(r'```json\s*\n(.*?)\n```', block, re.DOTALL)
+    if not match:
+        fail('Invalid managed configuration JSON block')
+    data = load_json(match[1])
+    if (not isinstance(data, dict) or set(data) != {'schema_version', 'answers'}
+            or type(data.get('schema_version')) is not int or data['schema_version'] != 1
+            or not isinstance(data.get('answers'), dict)):
+        fail('Unsupported configuration schema; expected schema_version 1 and answers object')
+    return data['answers'], text
+
+
+def validate_answers(answers):
+    if not isinstance(answers, dict):
+        fail('Answers must be a JSON object')
+    unknown = set(answers) - set(QUESTIONS)
+    if unknown:
+        fail(f'Unknown answer keys: {sorted(unknown)}')
+    for key, value in answers.items():
+        if value is None:
+            continue
+        if key in LIST_FIELDS:
+            if not isinstance(value, list) or any(not isinstance(v, str) or not v.strip() for v in value):
+                fail(f'{key} must be a list of nonempty strings')
+            if key == 'native_tools' and (len(set(value)) != len(value) or set(value) - {'codex', 'claude'}):
+                fail('native_tools accepts unique codex and/or claude values, or []')
+        elif key == 'runtime_settings':
+            if not isinstance(value, dict):
+                fail('runtime_settings must be an object')
+            for provider, roles in value.items():
+                if provider not in {'codex', 'claude'} or not isinstance(roles, dict) or set(roles) - ROLES:
+                    fail(f'Invalid runtime provider or role: {provider}')
+                for role, settings in roles.items():
+                    if not isinstance(settings, dict) or set(settings) - {'model', 'effort'}:
+                        fail(f'Invalid runtime fields for {provider}/{role}')
+                    for setting, item in settings.items():
+                        if not isinstance(item, str) or not item.strip():
+                            fail(f'Invalid {setting} for {provider}/{role}')
+        elif not isinstance(value, str) or not value.strip():
+            fail(f'{key} must be a nonempty string or null')
+        if key in {'hld_approval', 'lld_approval'} and value not in {None, 'user', 'agents'}:
+            fail(f'{key} must be user or agents')
+        if key == 'runtime_profile' and value not in {None, 'inherit', 'explicit', 'manual'}:
+            fail('runtime_profile must be inherit, explicit, or manual')
+
+
+def missing_answers(answers):
+    validate_answers(answers)
+    missing = []
+    for key in QUESTIONS:
+        if key in CONDITIONAL:
+            continue
+        value = answers.get(key)
+        if value is None or (isinstance(value, str) and value.lower() in PENDING) or (key == 'verification_checks' and not value):
+            missing.append(key)
+    for prefix in ('hld', 'lld'):
+        if answers.get(prefix + '_approval') == 'agents' and not answered(answers.get(prefix + '_criteria')):
+            missing.append(prefix + '_criteria')
+    tools = answers.get('native_tools')
+    if tools:
+        for key in ('runtime_profile', 'delegation_scope', 'cost_policy'):
+            if not answered(answers.get(key)):
+                missing.append(key)
+        if answers.get('runtime_profile') == 'manual':
+            fail('Native tools require inherit or explicit runtime_profile')
+        if answers.get('runtime_profile') == 'explicit':
+            settings = answers.get('runtime_settings') or {}
+            if any(set(settings.get(provider, {})) != ROLES or any(set(item) != {'model', 'effort'} for item in settings.get(provider, {}).values()) for provider in tools):
+                missing.append('runtime_settings')
+    return missing
+
+
+def answered(value):
+    return isinstance(value, str) and bool(value.strip()) and value.lower() not in PENDING
+
+
+def configuration_text(answers, existing):
+    payload = {'schema_version': 1, 'answers': answers}
+    block = START + '\n```json\n' + json.dumps(payload, indent=2, ensure_ascii=False) + '\n```\n' + END
+    if START in existing:
+        before, rest = existing.split(START, 1)
+        _, after = rest.split(END, 1)
+        return before + block + after
+    prefix = existing if existing else '# Project Configuration\n\n'
+    return prefix.rstrip() + '\n\n## Saved Initialization Answers\n\nThe managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. All prose answers must be recorded in English. Preferences may change at any time.\n\n' + block + '\n'
+
+
+def merge_answers(current, patch):
+    merged = {**current, **patch}
+    if isinstance(current.get('runtime_settings'), dict) and isinstance(patch.get('runtime_settings'), dict):
+        settings = {provider: {role: dict(value) for role, value in roles.items()}
+                    for provider, roles in current['runtime_settings'].items()}
+        for provider, roles in patch['runtime_settings'].items():
+            destination = settings.setdefault(provider, {})
+            for role, values in roles.items():
+                destination[role] = {**destination.get(role, {}), **values}
+        merged['runtime_settings'] = settings
+    return merged
+
+
+def text_list(items):
+    return '\n'.join('- ' + item.replace('\n', '\n  ') for item in items)
+
+
+def render_files(answers):
+    files = {}
+    template = REPOSITORY / 'templates'
+    for relative in ('AGENTS.md', 'README.md', 'docs/design/HLD.md', 'docs/design/lld/LLD-TEMPLATE.md', 'docs/design/adr/ADR-TEMPLATE.md', 'docs/audits/AUDIT-TEMPLATE.md', 'docs/agents/TASK-TEMPLATE.md', 'docs/testing/README.md'):
+        files[relative] = (template / relative).read_text()
+    for source in (REPOSITORY / 'agents').glob('*.md'):
+        files['docs/agents/' + source.name] = source.read_text()
+    files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text()
+    files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text()
+    files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text()
+    readme = files['README.md'].replace('<Project Name>', answers['name'])
+    readme = readme.replace('<Describe the purpose and initial scope from the confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'])
+    readme = readme.replace('<Document prerequisites, setup, and run commands once technologies are selected.>', 'Selected technologies: ' + answers['technologies'] + '\n\nDeferred technology decisions: ' + answers['deferred_technologies'] + '\n\nSetup and run commands remain to be documented from the selected toolchain.')
+    files['README.md'] = readme.replace('<Document the checks and commands required by PROJECT_CONFIG.md.>', text_list(answers['verification_checks']))
+    hld = files['docs/design/HLD.md'].replace('<Project Name>', answers['name'])
+    files['docs/design/HLD.md'] = hld.replace('<State goals, expected outcomes, scope, and explicit exclusions from confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'] + '\n\nScope exclusions and measurable outcomes remain to be designed.')
+    files['docs/testing/README.md'] += '\n## Configured Completion Checks\n\n' + text_list(answers['verification_checks']) + '\n\nThese requirements are recorded, not executed by initialization. Setup details and additional checks remain to be designed.\n'
+    tools = answers['native_tools']
+    if 'claude' in tools:
+        files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text()
+    for provider in tools:
+        directory = '.codex' if provider == 'codex' else '.claude'
+        suffix = '.toml' if provider == 'codex' else '.md'
+        for role in sorted(ROLES):
+            relative = f'{directory}/agents/{role}{suffix}'
+            content = (template / relative).read_text()
+            if answers.get('runtime_profile') == 'explicit':
+                setting = answers['runtime_settings'][provider][role]
+                quote = lambda value: json.dumps(value, ensure_ascii=False)
+                if provider == 'codex':
+                    content += '\nmodel = ' + quote(setting['model']) + '\nmodel_reasoning_effort = ' + quote(setting['effort']) + '\n'
+                    content = content.replace('# Model and reasoning effort intentionally inherit host settings.', '# Explicit runtime settings selected in PROJECT_CONFIG.md.')
+                else:
+                    content = content.replace('model: inherit\n', 'model: ' + quote(setting['model']) + '\neffort: ' + quote(setting['effort']) + '\n', 1)
+            files[relative] = content
+    return files
+
+
+def plan_project(root, answers):
+    missing = missing_answers(answers)
+    if missing:
+        fail('Configuration is incomplete: ' + ', '.join(missing))
+    directories = ['docs/design/lld', 'docs/design/adr', 'docs/audits', 'docs/agents', 'docs/testing', 'src', 'test', 'scripts']
+    files = render_files(answers)
+    actions = []
+    for relative in directories:
+        path = safe_path(root, relative)
+        for parent in (path, *path.parents):
+            if parent == root.parent:
+                break
+            if parent.exists() and not parent.is_dir():
+                fail(f'Directory destination is not a directory: {parent}')
+    for relative, content in files.items():
+        path = safe_path(root, relative)
+        for parent in path.parents:
+            if parent == root.parent:
+                break
+            if parent.exists() and not parent.is_dir():
+                fail(f'Parent destination is not a directory: {parent}')
+        if path.exists() and not path.is_file():
+            fail(f'File destination is not a file: {path}')
+        action = 'create' if not path.exists() else 'unchanged' if path.read_text() == content else 'preserve'
+        actions.append({'path': relative, 'action': action})
+    return directories, files, actions
+
+
+def apply_project(root, answers, dry_run=False):
+    directories, files, actions = plan_project(root, answers)
+    preserved = [item['path'] for item in actions if item['action'] == 'preserve']
+    unselected = [directory + '/agents' for provider, directory in (('codex', '.codex'), ('claude', '.claude'))
+                  if provider not in answers['native_tools'] and (root / directory / 'agents').exists()]
+    if not dry_run:
+        for relative in directories:
+            safe_path(root, relative).mkdir(parents=True, exist_ok=True)
+        for item in actions:
+            if item['action'] == 'create':
+                path = safe_path(root, item['path'])
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open('x') as output:
+                    output.write(files[item['path']])
+        try:
+            validate(root, root / 'docs/agents', project=True, providers=answers['native_tools'])
+        except (OSError, ValueError) as error:
+            return {'status': 'needs_reconciliation', 'files': actions, 'preserved': preserved,
+                    'validation_error': str(error), 'runtime_execution': 'NOT_RUN',
+                    'verification_commands': 'NOT_RUN'}
+    return {'status': 'needs_reconciliation' if preserved or unselected else 'planned' if dry_run else 'initialized',
+            'dry_run': dry_run, 'files': actions, 'preserved': preserved,
+            'unselected_adapter_directories': unselected,
+            'runtime_execution': 'NOT_RUN', 'verification_commands': 'NOT_RUN'}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    for name in ('inspect', 'configure', 'apply'):
+        command = sub.add_parser(name)
+        command.add_argument('--target', type=Path, required=True)
+        if name == 'configure':
+            command.add_argument('--answers', type=Path, required=True, help='English answers in a JSON object; partial answers are allowed')
+        if name == 'apply':
+            command.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    try:
+        if args.target.is_symlink():
+            fail('Target must not be a symlink')
+        root = args.target.absolute()
+        if root.exists() and not root.is_dir():
+            fail('Target must be a directory')
+        # Resolve existing ancestors before constraining generated paths.
+        root = root.resolve()
+        answers, existing = read_configuration(root)
+        validate_answers(answers)
+        if args.command == 'configure':
+            patch = load_json(args.answers.read_text())
+            validate_answers(patch)
+            answers = merge_answers(answers, patch)
+            missing = missing_answers(answers)
+            root.mkdir(parents=True, exist_ok=True)
+            safe_path(root, 'PROJECT_CONFIG.md').write_text(configuration_text(answers, existing))
+            result = {'status': 'configured' if not missing else 'partial', 'missing': missing}
+        elif args.command == 'inspect':
+            missing = missing_answers(answers)
+            result = {'answers': answers, 'questions': [{'key': key, 'question': QUESTIONS[key]} for key in missing],
+                      'existing_root_entries': sorted(p.name for p in root.iterdir())[:100] if root.exists() else [],
+                      'status': 'ready' if not missing else 'needs_answers'}
+        else:
+            result = apply_project(root, answers, args.dry_run)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 2 if result['status'] == 'needs_reconciliation' else 0
+    except (OSError, ValueError) as error:
+        print(json.dumps({'status': 'error', 'message': str(error)}), file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

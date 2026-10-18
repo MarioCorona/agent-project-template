@@ -1,0 +1,87 @@
+# Agent Project Templates
+
+Reusable templates, agent instructions, and design documentation rules for software projects.
+
+The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) is accepted as an initial baseline; the guardian/controller and heartbeat runtime are not yet implemented. Native adapter discovery and execution remain unverified in this environment.
+
+## Repository Layout
+
+- `AGENTS.md`: instructions for maintaining this repository.
+- `agents/`: [shared contract and six specialist role instructions](agents/README.md).
+- `templates/`: reusable project files.
+- `rules/`: shared workflow and documentation rules.
+- `examples/`: illustrative configurations and designs, to be added as agreed.
+- `scripts/`: project initialization and static adapter validation.
+- `test/`: regression and integration checks for the repository tooling.
+
+## Templates
+
+- [Project instructions](templates/AGENTS.md)
+- [Optional shared-instruction bridge](templates/CLAUDE.md)
+- [Project configuration](templates/PROJECT_CONFIG.md)
+- [Project README](templates/README.md)
+- [High-level design](templates/docs/design/HLD.md)
+- [Low-level design](templates/docs/design/lld/LLD-TEMPLATE.md)
+- [Architecture decision record](templates/docs/design/adr/ADR-TEMPLATE.md)
+- [Audit report](templates/docs/audits/AUDIT-TEMPLATE.md)
+- [Task assignment and handoff](templates/docs/agents/TASK-TEMPLATE.md)
+- [Testing guide](templates/docs/testing/README.md)
+- [Codex adapter templates](templates/.codex/agents/)
+- [Claude Code adapter templates](templates/.claude/agents/)
+
+See the [runtime setup and verification guide](rules/runtime-adapters.md) for installation, model inheritance, and the distinction between static checks and confirmed runtime operation. Native discovery and execution are not yet confirmed in this environment.
+
+Validate the repository adapters with Python 3.11 or later:
+
+```sh
+python3 scripts/validate_adapters.py
+python3 -m unittest discover -s test -v
+```
+
+## Initialization
+
+Follow the [initialization workflow](rules/project-initialization.md). Inspect existing project context, ask only for missing preferences, and save answers in the consuming project's root `PROJECT_CONFIG.md`. Then create the structure without overwriting existing files.
+
+The agent asks the questions; the CLI saves confirmed English answers and generates files. Start with:
+
+```sh
+python3 scripts/initialize_project.py inspect --target /path/to/project
+python3 scripts/initialize_project.py configure --target /path/to/project --answers /path/to/answers.json
+python3 scripts/initialize_project.py apply --target /path/to/project --dry-run
+python3 scripts/initialize_project.py apply --target /path/to/project
+```
+
+Partial answers persist across sessions. Repeated clean runs preserve identical content. Existing differing files are retained and reported for reconciliation. See the [CLI guide](rules/bootstrap-cli.md) for answer types, conditional questions, runtime profiles, and exit codes. The [example answers](examples/bootstrap-answers.json) are illustrative, not defaults or authorization.
+
+## Generated Project Layout
+
+At the project root:
+
+- `AGENTS.md`
+- `PROJECT_CONFIG.md`
+- `README.md`
+- `docs/`
+- `src/`: application source code.
+- `test/`: project tests.
+
+Selected tool adapters are installed under root `.codex/agents/` and/or `.claude/agents/` after runtime configuration. Both providers are supported; installation preserves existing project settings.
+
+Inside `docs/design/`:
+
+- `HLD.md`: overall design.
+- `lld/`: detailed designs named `LLD-01-<name>.md`.
+- `adr/`: decision records named `ADR-001-<decision>.md`.
+
+Inside `docs/audits/`:
+
+- Reports named `AUDIT-001-<scope>.md`.
+
+Inside `docs/agents/`:
+
+- Shared workflow, six specialist role instructions, and runtime policy copied from `agents/`.
+
+The local `docs/design/lld/LLD-TEMPLATE.md` is a reusable template, not an actual design record. Shared documentation rules are copied to `docs/documentation-rules.md`.
+
+The testing guide is generated at `docs/testing/README.md`. Projects using `CLAUDE.md` receive a thin reference to the shared instructions. See the [reference adaptation notes](examples/reference-adaptation.md) for retained practices, corrected inconsistencies, and runtime-validation limits.
+
+Create individual LLDs, ADRs, and audit reports when needed. Example filenames are not real project records. See the [documentation rules](rules/documentation.md) for naming and traceability.

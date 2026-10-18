@@ -1,0 +1,28 @@
+# Project Initialization
+
+These rules apply when initializing a consuming project from this repository.
+
+Use the [bootstrap CLI workflow](bootstrap-cli.md) for inspection, incremental answer persistence, preview, generation, and reconciliation. The agent owns the interactive conversation; the script never invents answers or runs project checks.
+
+1. Read existing project instructions and configuration, if present, and inspect available context. Preserve existing files.
+2. Ask interactively only for missing decisions: project name, purpose and initial scope; project type, selected technologies and intentionally deferred technology choices; independent HLD and LLD approval authorities and agent approval criteria when applicable; required completion checks; and branch, commit and push policies.
+3. Save answers in English in the consuming project's root `PROJECT_CONFIG.md`, starting from `templates/PROJECT_CONFIG.md`. Pending values are unanswered questions, not authorization or defaults. Record intentionally deferred choices explicitly.
+4. Once configuration is complete, create `docs/design/lld/`, `docs/design/adr/`, `docs/audits/`, `src/`, and `test/`. Prepare root `AGENTS.md`, root `README.md`, and `docs/design/HLD.md` from their templates, adapting them to confirmed project information. Reconcile existing files instead of overwriting them blindly.
+5. Create individual LLDs, ADRs, and audit reports only when needed. Do not copy template filenames as project records. Use stable identifiers and English descriptive filenames.
+6. Consult saved configuration in subsequent sessions without repeating answered questions. The user may change preferences at any time; update the configuration and explain effects on pending work.
+
+Copy `rules/documentation.md` to `docs/documentation-rules.md` in the initialized project, reconciling any existing version. Generated instructions reference that local copy.
+
+Copy the Markdown files from `agents/` to `docs/agents/`, including the shared README, six role instructions, and runtime policy, reconciling existing versions. This provides role instructions, not executable provider adapters. Use delegation only when authorized and supported by the host.
+
+Copy `templates/docs/agents/TASK-TEMPLATE.md` to `docs/agents/TASK-TEMPLATE.md` as an unassigned handoff template. Reserve task and audit IDs centrally before parallel assignments to prevent collisions; never overwrite an existing record.
+
+Prepare `docs/testing/README.md` from its template using the selected stack and completion checks. Unselected tooling must remain explicitly unresolved, without invented commands or claimed check results. When the project uses `CLAUDE.md`, prepare it from `templates/CLAUDE.md` as a thin reference to shared instructions; preserve any applicable existing instructions.
+
+Copy `templates/docs/design/lld/LLD-TEMPLATE.md` to `docs/design/lld/LLD-TEMPLATE.md` as the project's reusable design template. It is a template, not an actual LLD record. Adapt it to the confirmed HLD before authoring the first LLD; assess affected existing documents and arrange review of substantive requirements when changing it later.
+
+Copy the ADR and audit templates to `docs/design/adr/ADR-TEMPLATE.md` and `docs/audits/AUDIT-TEMPLATE.md` for later use. These are reusable templates and must not be counted as decisions or completed audit reports.
+
+Preserve project preferences when updating templates. Permissions granted to maintain this repository do not establish a consuming project's Git policy.
+
+When configuring native agents, follow [the runtime adapter guide](runtime-adapters.md) to confirm tool selection and model inheritance or explicit per-role settings. Copy the selected adapter templates only after their shared instructions exist, preserve existing configurations, and distinguish static validation from actual host discovery and model execution.

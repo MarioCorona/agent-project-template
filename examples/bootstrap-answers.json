@@ -1,0 +1,22 @@
+{
+  "name": "Example Task Tracker",
+  "purpose": "Track a small team's tasks.",
+  "scope": "Create, list, and complete local tasks; exclude accounts and deployment.",
+  "project_type": "Command-line application",
+  "technologies": "Python; exact runtime and dependency choices will be settled in the HLD.",
+  "deferred_technologies": "Persistence format and test runner.",
+  "hld_approval": "user",
+  "lld_approval": "agents",
+  "lld_criteria": "Independent PASS on the exact revision, no open required findings, approved governing contracts, and separate coordinator approval.",
+  "verification_checks": [
+    "Check design references and requirement traceability.",
+    "Run the automated behavior checks selected by the approved design once implemented."
+  ],
+  "branch_policy": "Use a task branch; do not merge automatically.",
+  "commit_policy": "Coordinator may commit completed and verified task changes.",
+  "push_policy": "Do not push without an explicit project instruction.",
+  "native_tools": ["codex", "claude"],
+  "runtime_profile": "inherit",
+  "delegation_scope": "Coordinator may delegate bounded tasks to the six specialist roles; no recursive delegation.",
+  "cost_policy": "Use existing session settings; ask before incurring a new paid service commitment."
+}
