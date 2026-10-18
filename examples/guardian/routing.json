@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "profiles": {
+    "standard": {
+      "provider": "codex",
+      "model": null,
+      "effort": null,
+      "level": 1,
+      "audit_eligible": true
+    },
+    "deep-review": {
+      "provider": "codex",
+      "model": "example-review-model",
+      "effort": "high",
+      "level": 2,
+      "audit_eligible": true
+    },
+    "alternate": {
+      "provider": "claude",
+      "model": null,
+      "effort": null,
+      "level": 1,
+      "audit_eligible": true
+    }
+  },
+  "routes": {
+    "hld-architect": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "hld-auditor": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "lld-architect": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "lld-auditor": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "implementer": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "tester": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "guardian": {
+      "default": "standard",
+      "complex": "deep-review"
+    }
+  },
+  "escalations": {
+    "standard": [
+      "deep-review"
+    ]
+  },
+  "fallbacks": {
+    "standard": [
+      "alternate"
+    ]
+  },
+  "max_escalations_per_work_item": 1
+}

@@ -27,7 +27,8 @@ The managed JSON block is the authoritative configuration. Preserve other notes;
     "runtime_profile": null,
     "runtime_settings": null,
     "delegation_scope": null,
-    "cost_policy": null
+    "cost_policy": null,
+    "guardian_routing": null
   }
 }
 ```

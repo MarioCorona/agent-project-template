@@ -12,6 +12,8 @@ Keep shared role bodies separate from provider-specific launch adapters. Before 
 
 The reusable repository supplies Codex and Claude Code adapter templates that inherit host settings until a project chooses explicit settings. Follow the runtime setup guide copied to `docs/runtime-adapters.md` when installing native definitions. Changing model preferences in Markdown alone does not reconfigure an installed adapter or a running session; reconcile the native configuration and verify the next launch.
 
+Optional guardian routing selects configured profiles by role and task class. Save its approved catalog and transitions in `PROJECT_CONFIG.md` as `guardian_routing`, synchronize the controller explicitly, and reserve each planned run against the logical work item's allowances. Plans record requested settings; only the launcher can confirm execution settings. The guardian proposes transitions within this policy and cannot invent a provider, change model pins underneath another run, or reset counters.
+
 ## Launch and Escalation
 
 Supply the assigned target, write paths, accepted decisions, governing revisions, completion criteria, and handoff requirements. Launch only when delegation is authorized. Preserve separate author and auditor contexts.

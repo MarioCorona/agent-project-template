@@ -63,4 +63,6 @@ After reconciliation, project-owned content will often differ from the original 
 
 Use `configure` with a new partial answer file whenever preferences change, or edit values within the authoritative block directly. Explain the impact on pending designs, checks, and runtime definitions. Never infer a new approval or Git permission from the example or from a successful bootstrap.
 
+The optional `guardian_routing` answer stores a complete authorized runtime-routing policy and is validated when provided; null or absent does not block basic initialization. It does not install or start the guardian. See the [routing guide](../docs/guardian-routing.md) for synchronization with the controller and the distinct meaning of requested versus executed settings.
+
 Two consecutive applies on an untouched generated project produce identical file bytes. Native discovery and model execution remain separate from this static bootstrap verification; see the [runtime guide](runtime-adapters.md).

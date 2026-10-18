@@ -4,7 +4,7 @@ This is the first deterministic implementation of the [accepted guardian v1 desi
 
 ## Scope and Trust
 
-The controller is a trusted local runner/coordinator API, not an authenticated telemetry server. Source labels, observer sessions, scope keys, verifier identities, and semantic verification are supplied by that caller. A different verifier string does not prove independent review. File hashing establishes artifact identity; the coordinator must assess whether the evidence proves an actual outcome. Native host observation, authenticated transport, automatic emission/coalescing, guardian reasoning, model selection, token metering, and process cancellation remain future integrations.
+The controller is a trusted local runner/coordinator API, not an authenticated telemetry server. Source labels, observer sessions, scope keys, verifier identities, and semantic verification are supplied by that caller. A different verifier string does not prove independent review. File hashing establishes artifact identity; the coordinator must assess whether the evidence proves an actual outcome. [Runtime planning](guardian-routing.md) now selects authorized requested profiles. Native host observation, authenticated transport, automatic emission/coalescing, guardian invocation, execution confirmation, token metering, and process cancellation remain future integrations.
 
 The current command is checkpoint-based. Nothing runs between CLI calls. Time alerts are evaluated on `inspect` and before launch registration; they do not kill processes or provide a hard in-flight cost limit. The CLI never launches the specialist whose registration it records.
 

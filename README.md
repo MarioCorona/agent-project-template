@@ -2,7 +2,7 @@
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
-The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local deterministic controller](docs/guardian-controller.md) for event replay, progress checks, and persistent limits. Guardian reasoning, live host telemetry, and cancellation integration remain pending. Native adapter discovery and execution remain unverified in this environment.
+The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md) and [authorized runtime planner](docs/guardian-routing.md), plus optional guardian instructions and wrappers. Actual model invocation, live host telemetry, and cancellation integration remain pending. Native adapter discovery and execution remain unverified in this environment.
 
 ## Repository Layout
 
@@ -57,6 +57,8 @@ Partial answers persist across sessions. Repeated clean runs preserve identical 
 ## Guardian Controller
 
 Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. Initialization does not yet install or enable live guardian supervision in consuming projects.
+
+The [runtime planning guide](docs/guardian-routing.md) covers project-specific profiles, per-task selection, bounded escalation, and optional guardian adapters. Planning and rendering definitions do not launch models or alter shared runtime settings.
 
 ## Generated Project Layout
 

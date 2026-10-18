@@ -150,14 +150,18 @@ class Controller:
 
     @contextmanager
     def transaction(self):
-        self.db.execute('BEGIN IMMEDIATE')
+        nested = self.db.in_transaction
+        savepoint = 'sp_' + uuid.uuid4().hex
+        self.db.execute('SAVEPOINT ' + savepoint if nested else 'BEGIN IMMEDIATE')
         try:
             yield
         except BaseException:
-            self.db.execute('ROLLBACK')
+            self.db.execute('ROLLBACK TO ' + savepoint if nested else 'ROLLBACK')
+            if nested:
+                self.db.execute('RELEASE ' + savepoint)
             raise
         else:
-            self.db.execute('COMMIT')
+            self.db.execute('RELEASE ' + savepoint if nested else 'COMMIT')
 
     def now(self):
         value = self.clock()

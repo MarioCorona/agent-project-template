@@ -14,6 +14,8 @@ Reusable responsibilities and collaboration rules for a coordinating session and
 
 Read this shared contract before the assigned role. Role files refine its responsibilities without overriding shared approval, evidence, or ownership rules. These are reusable instructions, not native runtime registrations.
 
+The optional [guardian](guardian.md) diagnoses incidents and recommends bounded runtime profiles. It is separate from the six specialist adapters and does not approve their work. Its invocation must consume the configured guardian and recovery allowances; routine heartbeat processing does not invoke it.
+
 ## Workflow
 
 1. `hld-architect` prepares the HLD and any applicable domain rules.

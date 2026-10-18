@@ -35,9 +35,10 @@ QUESTIONS = {
     'runtime_settings': 'What model and effort should each selected provider use for each of the six roles?',
     'delegation_scope': 'What delegation is authorized?',
     'cost_policy': 'What cost limits and runtime escalation authority apply?',
+    'guardian_routing': 'Which runtime profile catalog, task routes, and escalation limits are authorized for the optional guardian?',
 }
 LIST_FIELDS = {'verification_checks', 'native_tools'}
-CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy'}
+CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy', 'guardian_routing'}
 PENDING = {'pending', 'not configured', 'pending initialization'}
 
 
@@ -118,6 +119,11 @@ def validate_answers(answers):
                 fail(f'{key} must be a list of nonempty strings')
             if key == 'native_tools' and (len(set(value)) != len(value) or set(value) - {'codex', 'claude'}):
                 fail('native_tools accepts unique codex and/or claude values, or []')
+        elif key == 'guardian_routing':
+            if str(REPOSITORY / 'src') not in sys.path:
+                sys.path.insert(0, str(REPOSITORY / 'src'))
+            from guardian.routing import validate_policy
+            validate_policy(value)
         elif key == 'runtime_settings':
             if not isinstance(value, dict):
                 fail('runtime_settings must be an object')
