@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record and inspect local supervision checkpoints without launching agents."""
+"""Plan, execute, and inspect bounded local agent assignments."""
 
 import argparse
 import json
@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from guardian import Controller, Policy
 from guardian.routing import RuntimeRouter, validate_policy
+from guardian.launcher import Launcher
 
 
 def load(path):
@@ -76,6 +77,11 @@ def main():
         command.add_argument('--run', required=True)
     packet = commands.add_parser('incident-packet')
     packet.add_argument('--work', required=True)
+    launch = commands.add_parser('launch')
+    launch.add_argument('--run', required=True)
+    launch.add_argument('--task', type=Path, required=True, help='UTF-8 task instructions, at most 16 KiB')
+    observation = commands.add_parser('show-execution')
+    observation.add_argument('--run', required=True)
     args = parser.parse_args()
     controller = None
     try:
@@ -90,7 +96,7 @@ def main():
             raise ValueError('Initialize the ledger with an explicit policy first')
         policy = Policy(**load(args.policy)) if args.command == 'init' else None
         controller = Controller(database, root, policy=policy, observer_session=args.session)
-        if args.command in {'plan-runtime', 'render-adapter', 'incident-packet'}:
+        if args.command in {'plan-runtime', 'render-adapter', 'incident-packet', 'launch'}:
             source = controller.db.execute("SELECT value FROM metadata WHERE key='routing_source'").fetchone()
             if source and source['value'] == 'project':
                 expected = validate_policy(project_routing(root))
@@ -121,10 +127,16 @@ def main():
             result = RuntimeRouter(controller).render_adapter(args.run, Path(__file__).resolve().parents[1])
         elif args.command == 'incident-packet':
             result = RuntimeRouter(controller).incident_packet(args.work)
+        elif args.command == 'launch':
+            if args.task.stat().st_size > 16 * 1024:
+                raise ValueError('Task exceeds 16 KiB')
+            result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'))
+        elif args.command == 'show-execution':
+            result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
         else:
             result = controller.inspect()
         print(json.dumps(result, indent=2))
-        return 0
+        return 1 if args.command == 'launch' and result['state'] != 'COMPLETED' else 0
     except (ValueError, TypeError, OSError, sqlite3.Error) as error:
         print(json.dumps({'status': 'error', 'message': str(error)}), file=sys.stderr)
         return 1

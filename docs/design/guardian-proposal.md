@@ -3,7 +3,7 @@
 - Status: Accepted design baseline
 - Design version: 1
 - Acceptance: User accepted the initial version on 2026-10-18.
-- Implementation: Local deterministic controller, guardian role instructions, and authorized runtime planning implemented; actual model invocation, automatic host telemetry, and cancellation integration remain pending.
+- Implementation: Local deterministic controller, guardian role instructions, authorized runtime planning, and a foreground CLI launcher implemented. Child-process heartbeats and cancellation are tested with fake CLIs; authenticated provider execution, automatic diagnosis, and crash recovery remain unverified or pending.
 - Scope: Proposed orchestration and resource supervision for agent tasks.
 
 This document records the accepted version 1 design baseline. Acceptance preserves the design for subsequent implementation; it does not certify an independent audit, register a guardian agent, change the six specialist roles, grant delegation, or modify project configuration. The current [shared agent contract](../../agents/README.md) and [runtime policy](../../agents/runtime-policy.md) remain the governing instructions until the integration is implemented and verified.
@@ -11,6 +11,8 @@ This document records the accepted version 1 design baseline. Acceptance preserv
 The first controller increment and its deliberate integration limits are documented in the [local controller guide](../guardian-controller.md). It can replay supervision checkpoints without invoking any model; it is not a running external watchdog.
 
 The subsequent [runtime planning increment](../guardian-routing.md) adds authorized profile selection, bounded escalation, and task-specific native definition rendering. Execution remains unconfirmed until a real launcher reports it.
+
+The [foreground launcher increment](../guardian-launcher.md) executes explicitly reserved plans, emits process liveness observations, and enforces run/progress deadlines against its own child process group. It preserves unknown settings and unverified completion. Fake-process integration tests do not establish authenticated provider operation or native named-agent discovery.
 
 ## 1. Goals
 

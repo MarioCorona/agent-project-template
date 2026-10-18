@@ -2,7 +2,7 @@
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
-The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md) and [authorized runtime planner](docs/guardian-routing.md), plus optional guardian instructions and wrappers. Actual model invocation, live host telemetry, and cancellation integration remain pending. Native adapter discovery and execution remain unverified in this environment.
+The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has been verified with fake local CLIs; authenticated model execution and native named-agent discovery remain unverified.
 
 ## Repository Layout
 
@@ -11,8 +11,8 @@ The first version includes six specialist role instructions, adapter templates f
 - `templates/`: reusable project files.
 - `rules/`: shared workflow and documentation rules.
 - `examples/`: illustrative configurations and designs, to be added as agreed.
-- `scripts/`: project initialization and static adapter validation.
-- `src/guardian/`: deterministic local supervision controller.
+- `scripts/`: project initialization, adapter validation, and the guardian CLI.
+- `src/guardian/`: local supervision controller, runtime planner, and launcher.
 - `test/`: regression and integration checks for the repository tooling.
 
 ## Templates
@@ -59,6 +59,8 @@ Partial answers persist across sessions. Repeated clean runs preserve identical 
 Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. Initialization does not yet install or enable live guardian supervision in consuming projects.
 
 The [runtime planning guide](docs/guardian-routing.md) covers project-specific profiles, per-task selection, bounded escalation, and optional guardian adapters. Planning and rendering definitions do not launch models or alter shared runtime settings.
+
+The [launcher guide](docs/guardian-launcher.md) covers explicit CLI execution, process heartbeats, timeouts, cancellation, and observed settings. `launch` can invoke paid models; it requires a reserved plan and project instructions. Automated tests use fake executables without model calls. The launcher is a foreground process supervisor; automatic guardian diagnosis and crash recovery remain future work.
 
 ## Generated Project Layout
 

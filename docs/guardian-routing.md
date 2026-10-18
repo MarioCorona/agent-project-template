@@ -53,6 +53,8 @@ Renaming the task or changing its class to obtain a higher-level profile cannot 
 
 The launcher must load the definition in a task-scoped context, enforce existing write ownership, verify governing design revisions, and inspect the actual resolved model and effort. Codex custom-agent settings can override spawn settings, so issuing a prose model request is insufficient. See the [official Codex subagent documentation](https://learn.chatgpt.com/docs/agent-configuration/subagents). Claude Code wrappers use native frontmatter; see [its official subagent documentation](https://code.claude.com/docs/en/sub-agents). Account access and supported settings still require checks in the target host.
 
+The [foreground launcher](guardian-launcher.md) now consumes these plans through fresh CLI processes and task-scoped instruction arguments. It does not install named native agents. The coordinator must verify design revisions and write ownership before invoking it; observed runtime settings can remain unknown. Immutable plans and separate execution observations retain their distinct meanings.
+
 Optional guardian wrapper templates live under `templates/guardian/`, separate from the six default specialist adapters. The initializer copies the guardian Markdown instructions with the other shared role documents but does not install its optional native wrappers or the controller automatically. Render them through an explicitly reserved guardian plan when integrating the host.
 
 ## Bounded Diagnosis

@@ -4,9 +4,9 @@ This is the first deterministic implementation of the [accepted guardian v1 desi
 
 ## Scope and Trust
 
-The controller is a trusted local runner/coordinator API, not an authenticated telemetry server. Source labels, observer sessions, scope keys, verifier identities, and semantic verification are supplied by that caller. A different verifier string does not prove independent review. File hashing establishes artifact identity; the coordinator must assess whether the evidence proves an actual outcome. [Runtime planning](guardian-routing.md) now selects authorized requested profiles. Native host observation, authenticated transport, automatic emission/coalescing, guardian invocation, execution confirmation, token metering, and process cancellation remain future integrations.
+The controller is a trusted local runner/coordinator API, not an authenticated telemetry server. Source labels, observer sessions, scope keys, verifier identities, and semantic verification are supplied by that caller. A different verifier string does not prove independent review. File hashing establishes artifact identity; the coordinator must assess whether the evidence proves an actual outcome. [Runtime planning](guardian-routing.md) selects authorized requested profiles. The separate [foreground launcher](guardian-launcher.md) adds child-process observation, pulses, reported provider usage, and cancellation. Authenticated telemetry, automatic milestone production/coalescing, automatic guardian invocation, complete metering, and crash reconciliation remain future integrations.
 
-The current command is checkpoint-based. Nothing runs between CLI calls. Time alerts are evaluated on `inspect` and before launch registration; they do not kill processes or provide a hard in-flight cost limit. The CLI never launches the specialist whose registration it records.
+The controller-only commands are checkpoint-based. Nothing runs between those calls. Time alerts evaluated on `inspect` and before launch registration do not kill processes or provide a hard in-flight cost limit. Registration does not launch a specialist; the separate explicit `launch` command supervises its child while it remains active.
 
 ## Storage and Policy
 
@@ -63,6 +63,6 @@ The final result reports an accepted handoff, one consumed launch, no automatic 
 
 ## Verification
 
-Run `python3 -m unittest discover -s test -v`. Simulations cover continuing pulses without progress, delayed/replayed events, unavailable telemetry, verified versus claimed evidence, unchanged and renamed artifacts, payload and history bounds, terminal evidence, restart and clock changes, dependency cycles, repeated findings, completion checks, launch reservations, and CLI persistence. Tests use controlled clocks without real sleeps or model calls.
+Run `python3 -m unittest discover -s test -v`. Controller simulations cover continuing pulses without progress, delayed/replayed events, unavailable telemetry, verified versus claimed evidence, unchanged and renamed artifacts, payload and history bounds, terminal evidence, restart and clock changes, dependency cycles, repeated findings, completion checks, launch reservations, and CLI persistence. Controller tests use controlled clocks without real sleeps or model calls. Launcher tests separately supervise short-lived fake processes with real timers and no model calls.
 
 The module and CLI are maintained in this template repository. They are not automatically installed or enabled by the project initializer in this first increment. A consuming-project integration must select its policy, retain shared role boundaries, and verify its actual host before enabling live supervision.

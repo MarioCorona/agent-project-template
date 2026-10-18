@@ -1,0 +1,239 @@
+"""Foreground, single-host execution of an explicitly reserved runtime plan."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import selectors
+import signal
+import sqlite3
+import subprocess
+import time
+import tomllib
+
+from .controller import ACTIVE, encoded, require
+from .routing import RuntimeRouter
+
+MAX_OUTPUT = 4 * 1024 * 1024
+MAX_LINE = 64 * 1024
+
+
+def token_usage(value):
+    """Retain only reported, finite counters; never estimate missing usage."""
+    if not isinstance(value, dict):
+        return None
+    fields = ('input_tokens', 'output_tokens', 'cached_input_tokens',
+              'cache_read_input_tokens', 'cache_creation_input_tokens')
+    result = {key: value[key] for key in fields if type(value.get(key)) is int and 0 <= value[key] < 2**63}
+    return result or None
+
+
+def command_for(plan, adapter, executable):
+    """Build argument arrays; never enable permission bypass or implicit fallback."""
+    requested = plan['requested']
+    if requested['provider'] == 'codex':
+        instructions = tomllib.loads(adapter['content'])['developer_instructions']
+        command = [executable, 'exec', '--json', '--sandbox', 'workspace-write',
+                   '-c', 'approval_policy="never"', '-c', 'developer_instructions=' + json.dumps(instructions)]
+        if requested['model'] is not None:
+            command += ['--model', requested['model'], '-c', 'model_reasoning_effort=' + json.dumps(requested['effort'])]
+        return command + ['-']
+    _, header, instructions = adapter['content'].split('---', 2)
+    tools = [line.split(':', 1)[1].strip() for line in header.splitlines() if line.startswith('tools:')]
+    require(len(tools) == 1 and bool(tools[0]), 'Claude adapter requires an explicit tool list')
+    command = [executable, '--print', '--output-format', 'stream-json', '--verbose',
+               '--permission-mode', 'manual', '--permission-prompts', 'none',
+               '--tools', tools[0], '--append-system-prompt', instructions.strip()]
+    if requested['model'] is not None:
+        command += ['--model', requested['model'], '--effort', requested['effort']]
+    return command
+
+
+class Launcher:
+    """Trusted local runner. Role write boundaries remain coordinator obligations."""
+
+    def __init__(self, controller, repository):
+        self.controller = controller
+        self.db = controller.db
+        self.router = RuntimeRouter(controller)
+        self.repository = Path(repository)
+        self.db.execute('''CREATE TABLE IF NOT EXISTS executions(
+            run_id TEXT PRIMARY KEY REFERENCES runs(id), observation TEXT NOT NULL)''')
+
+    def observation(self, run_id):
+        row = self.db.execute('SELECT observation FROM executions WHERE run_id=?', (run_id,)).fetchone()
+        require(row is not None, 'No launcher observation for this run')
+        return json.loads(row['observation'])
+
+    def save(self, observation):
+        self.db.execute('UPDATE executions SET observation=? WHERE run_id=?',
+                        (encoded(observation), observation['run_id']))
+
+    def emit(self, run_id, state=None):
+        with self.controller.transaction():
+            run = self.controller.run(run_id)
+            if run['state'] not in ACTIVE:
+                return False
+            return self.controller.ingest(dict(v=1, run_id=run_id, sequence=run['sequence'] + 1,
+                event_type='state' if state else 'pulse', state=state or run['state']), 'runner', fresh=True)
+
+    def execute(self, run_id, task, executable=None):
+        require(os.name == 'posix', 'This launcher requires POSIX process groups and selectors')
+        require(isinstance(task, str) and 0 < len(task.encode()) <= 16 * 1024, 'Task must contain 1..16384 bytes')
+        plan = self.router.get_plan(run_id)
+        adapter = self.router.render_adapter(run_id, self.repository)
+        required = ('AGENTS.md', 'PROJECT_CONFIG.md', 'docs/agents/README.md',
+                    'docs/agents/runtime-policy.md', 'docs/documentation-rules.md',
+                    'docs/agents/' + plan['role'] + '.md')
+        for name in required:
+            require((self.controller.workspace / name).is_file(), 'Missing project instructions: ' + name)
+        command = command_for(plan, adapter, executable or plan['requested']['provider'])
+        # Claim once, before process creation. A crash cannot silently reuse a launch.
+        observation = dict(v=1, run_id=run_id, state='CLAIMED', requested=plan['requested'],
+                           confirmed={'model': None, 'effort': None}, usage=None, cost_usd=None,
+                           exit_code=None, reason=None, pid=None, output_truncated=False,
+                           acceptance='UNVERIFIED', supervision='foreground child process',
+                           usage_scope='last provider terminal event; not a billing total')
+        with self.controller.transaction():
+            require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')
+            run = self.controller.run(run_id)
+            require(run['state'] == 'STARTING', 'Only a reserved STARTING run can be launched')
+            require(run['clock_scope'] == self.controller.scope, 'Clock changed; reconcile the old reservation')
+            require(self.controller.clock() - run['started'] < self.controller.policy.run_seconds, 'Reservation already exceeded its run limit')
+            require(not self.db.execute('SELECT 1 FROM executions WHERE run_id=?', (run_id,)).fetchone(), 'Run already claimed; reconcile instead of relaunching')
+            self.db.execute('INSERT INTO executions VALUES (?,?)', (run_id, encoded(observation)))
+        process = None
+        selector = selectors.DefaultSelector()
+        files = []
+        try:
+            directory = self.controller.workspace / '.agent-runtime/guardian/executions'
+            for parent in (directory.parent.parent, directory.parent, directory):
+                require(not parent.is_symlink(), 'Runtime storage cannot use symlinks')
+            directory.mkdir(parents=True, exist_ok=True)
+            directory /= hashlib.sha256(run_id.encode()).hexdigest()
+            directory.mkdir(mode=0o700)  # Existing output is never overwritten.
+            observation['output_directory'] = str(directory.relative_to(self.controller.workspace))
+            prompt = encoded({'assignment': {key: run[key] for key in ('id', 'work_id', 'task_id', 'role', 'target')},
+                              'dependency_revisions': json.loads(run['dependencies']),
+                              'acceptance_criteria': json.loads(run['criteria']), 'task': task})
+            prompt_path = directory / 'prompt.json'
+            with prompt_path.open('x', encoding='utf-8') as output:
+                output.write(prompt)
+            stdout = (directory / 'stdout.jsonl').open('xb')
+            files.append(stdout)
+            stderr = (directory / 'stderr.log').open('xb')
+            files.append(stderr)
+            with prompt_path.open('rb') as input_file:
+                process = subprocess.Popen(command, cwd=self.controller.workspace, stdin=input_file,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            observation.update(state='RUNNING', pid=process.pid)
+            self.save(observation)
+            self.emit(run_id, 'WORKING')
+            for stream, log in ((process.stdout, stdout), (process.stderr, stderr)):
+                os.set_blocking(stream.fileno(), False)
+                selector.register(stream, selectors.EVENT_READ, log)
+            total = 0
+            pending = b''
+            success = False
+            provider_failed = False
+            last_pulse = time.monotonic()
+            interval = min(30, self.controller.policy.liveness_seconds / 3,
+                           self.controller.policy.run_seconds / 3, self.controller.policy.progress_seconds / 3)
+            while selector.get_map() or process.poll() is None:
+                run = self.controller.run(run_id)
+                now = self.controller.clock()
+                if run['state'] not in ACTIVE:
+                    observation['reason'] = 'ledger_terminal'
+                    break
+                if now - run['started'] >= self.controller.policy.run_seconds:
+                    observation['reason'] = 'run_timeout'
+                    break
+                if now - run['progress_at'] >= self.controller.policy.progress_seconds:
+                    observation['reason'] = 'progress_timeout'
+                    break
+                if time.monotonic() - last_pulse >= interval:
+                    self.emit(run_id)
+                    last_pulse = time.monotonic()
+                for key, _ in selector.select(timeout=min(0.1, interval)):
+                    chunk = os.read(key.fileobj.fileno(), 8192)
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                        key.fileobj.close()
+                        continue
+                    allowed = min(len(chunk), max(0, MAX_OUTPUT - total))
+                    key.data.write(chunk[:allowed])
+                    total += len(chunk)
+                    if total > MAX_OUTPUT:
+                        observation.update(reason='output_limit', output_truncated=True)
+                        break
+                    if key.fileobj is process.stdout:
+                        pending += chunk
+                        while b'\n' in pending:
+                            line, pending = pending.split(b'\n', 1)
+                            require(len(line) <= MAX_LINE, 'Provider event exceeds 64 KiB')
+                            try:
+                                event = json.loads(line)
+                            except (ValueError, UnicodeError, RecursionError):
+                                continue  # Diagnostics are retained but do not count as results.
+                            if not isinstance(event, dict):
+                                continue
+                            if plan['requested']['provider'] == 'codex':
+                                if event.get('type') == 'turn.completed':
+                                    success = True
+                                    observation['usage'] = token_usage(event.get('usage'))
+                                provider_failed |= event.get('type') in ('turn.failed', 'error')
+                            else:
+                                if event.get('type') == 'system' and event.get('subtype') == 'init':
+                                    model = event.get('model')
+                                    if isinstance(model, str) and len(model) <= 256:
+                                        observation['confirmed']['model'] = model
+                                if event.get('type') == 'result':
+                                    success = event.get('subtype') == 'success' and event.get('is_error') is False
+                                    provider_failed |= not success or bool(event.get('permission_denials'))
+                                    observation['usage'] = token_usage(event.get('usage'))
+                                    cost = event.get('total_cost_usd')
+                                    if type(cost) in (int, float) and 0 <= cost < float('inf'):
+                                        observation['cost_usd'] = cost
+                        require(len(pending) <= MAX_LINE, 'Provider event exceeds 64 KiB')
+                if observation['reason']:
+                    break
+            if observation['reason']:
+                observation['state'] = 'INTERRUPTED'
+            else:
+                observation['exit_code'] = process.wait(timeout=1)
+                observation['state'] = 'COMPLETED' if process.returncode == 0 and success and not provider_failed else 'FAILED'
+                observation['reason'] = 'provider_result' if success and not provider_failed else 'missing_or_failed_result'
+        except KeyboardInterrupt:
+            observation.update(state='INTERRUPTED', reason='operator_interrupt')
+        except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as error:
+            observation.update(state='FAILED', reason=type(error).__name__ + ': ' + str(error)[:512])
+        finally:
+            # Only the process group created by this invocation is a cancellation target.
+            if process is not None:
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                    process.wait(timeout=1)
+                # Descendants can outlive their leader after TERM.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                observation['exit_code'] = process.returncode
+                for stream in (process.stdout, process.stderr):
+                    if stream and not stream.closed:
+                        stream.close()
+            selector.close()
+            for output in files:
+                output.close()
+            if 'output_directory' in observation:
+                # Keep the terminal observation even if ledger delivery fails.
+                (directory / 'result.json').write_text(encoded(observation), encoding='utf-8')
+            self.emit(run_id, observation['state'])
+            self.save(observation)
+        return observation

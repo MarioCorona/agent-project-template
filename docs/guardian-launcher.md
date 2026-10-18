@@ -1,0 +1,48 @@
+# Guardian Launcher
+
+The foreground POSIX launcher executes an explicitly reserved runtime plan in a fresh Codex CLI or Claude Code process. It applies the requested profile, emits host liveness observations without extra model turns, and stops its child process group when a run or verified-progress deadline expires. It uses Python 3.11+ standard-library modules.
+
+## Before Execution
+
+Use an initialized consuming project with its saved `PROJECT_CONFIG.md`, shared role instructions, documentation rules, and appropriate `.agent-runtime/` Git exclusion. The coordinator must supply a concrete task, authorized write paths, governing design and dependency revisions, prerequisite approvals, and acceptance criteria. Required instruction files are checked for existence; their meaning, current revisions, independent review, and write ownership remain coordinator checks. The launcher does not provide per-role filesystem isolation or infer design approval from registration.
+
+Install and authenticate the selected CLI separately. Configure explicit controller allowances and authorized routing profiles following the [controller](guardian-controller.md) and [routing](guardian-routing.md) guides. The example model identifier is a placeholder; replace it with a supported account-specific choice before using an explicit profile. An inherited profile leaves model and effort selection to that separate CLI's configuration; it does not inherit the coordinating chat's runtime settings.
+
+After planning one assignment, execute it explicitly:
+
+```sh
+python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project launch --run run-id --task /path/to/task.txt
+python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project show-execution --run run-id
+```
+
+The UTF-8 task file is limited to 16 KiB. `launch` can make paid model calls. Planning, adapter rendering, inspection, and the automated test suite do not. Neither the initializer nor an `inspect` call starts a launcher automatically. The command remains in the foreground; use Ctrl-C for an operator interruption.
+
+## Provider Integration
+
+Codex uses `exec --json`, `--sandbox workspace-write`, `approval_policy="never"`, and the task-specific adapter's developer instructions. Explicit profiles supply `--model` and `model_reasoning_effort` through configuration arguments. The configured sandbox remains enforced; permission requests are denied rather than automatically granted. See the [official CLI reference](https://learn.chatgpt.com/docs/cli/reference).
+
+Claude Code uses `--print --output-format stream-json --verbose`, `--permission-mode manual`, `--permission-prompts none`, and the adapter's instruction body through `--append-system-prompt`. `--tools` retains the adapter's builtin tool list without automatically granting tool permissions. Explicit profiles supply `--model` and `--effort`. Existing permission rules still apply; requests requiring an unavailable person are denied. A result listing permission denials is marked failed. The permission-prompt flag requires Claude Code 2.1.259 or later; an unsupported flag causes a recorded failure, with no automatic retry. See the [official programmatic execution guide](https://code.claude.com/docs/en/headless).
+
+Both integrations use argument arrays, stdin task input, a fresh process, and no resume or provider fallback flags. They load the role's instruction body for this invocation without installing native agent definitions or modifying shared provider configuration. Existing host configuration, hooks, and integrations can still affect behavior. Native named-subagent discovery remains a separate unverified capability. Role instructions prohibit further delegation, commits, pushes, and self-approval; these are instruction boundaries, not a command authorization firewall.
+
+## Observations and Limits
+
+The immutable routing plan remains a record of selection, with `runtime_execution: NOT_RUN`. `show-execution` supplies the separate mutable launch observation. A transactional claim permits one process attempt per reservation; creation failures consume that attempt. Retrying needs a new counted plan. A stale routing policy or missing required instruction file fails before claiming execution. CLI launches also check for drift in project-owned routing preferences.
+
+While supervising its child, the launcher updates the latest runner pulse at most every 30 seconds, or sooner for shorter configured windows. Pulses do not append history, invoke a model, or confirm progress. Provider text, tool events, and reported token use do not renew progress. The coordinator can submit milestones and `confirm-progress` through the existing CLI after examining actual evidence. Without confirmed evidence, even a busy process reaches `progress_seconds`. Choose suitable windows before starting long operations; there are no automatic long-tool exemptions.
+
+`run_seconds` is measured from the original reservation and never extended by progress. The runner stops its child group at either deadline, when the ledger becomes terminal, on excessive output, or on operator interruption. It sends TERM and escalates to KILL after at most one second for its direct child. Polling, OS scheduling, and ledger contention can delay enforcement; this is not a hard real-time guarantee. It does not cancel arbitrary external PIDs, remote jobs, detached sessions, or provider-side requests already accepted. Cancellation is not a hard billing cap.
+
+A successful provider terminal event plus exit code zero yields an unverified `COMPLETED` claim. Missing terminal events, nonzero exits, provider errors, and permission denials fail. A timeout yields `INTERRUPTED`. Neither exit status nor a successful response accepts evidence, passes an audit, resolves findings, or approves a design. Use the existing explicit completion verification procedure. The CLI returns zero only for an unverified successful execution and one for failed or interrupted execution.
+
+Requested model and effort remain separate from observed settings. Claude's initialization event can report its resolved model. Effort remains unknown because this integration has no authoritative observation for it; Codex settings also remain unknown when its stream does not report them. Missing usage and cost remain null. Only nonnegative integer token counters and finite reported costs are retained. Usage describes the last provider terminal event, not a verified total across turns, attempts, or billing. No automatic token or monetary cap is claimed.
+
+## Storage, Restart, and Verification
+
+Execution claims and observations are stored in an additive SQLite table, alongside the existing controller ledger. Each attempt has a directory named by the SHA-256 of its run ID under `.agent-runtime/guardian/executions/`. It retains task input, raw stdout/stderr, and `result.json`. Protect these local files as project-sensitive material. Combined stdout/stderr retention is bounded to 4 MiB per attempt; stdout JSON lines are limited to 64 KiB. Output flooding stops the run. Launch allowances bound attempt counts within a work lineage; operators must manage long-term storage across work items.
+
+The final observation is retained locally before terminal delivery to the ledger. If delivery fails, inspect it and reconcile the actual process state before recording a terminal event. There is no automatic replay. A launcher crash or host restart leaves its claim consumed; this version has no durable daemon, orphan adoption, remote cancellation endpoint, or automatic crash reconciliation. Establish that the old process has ended before reserving a replacement. Never delete claims to reclaim allowance or kill a reused PID based on an old observation.
+
+`Controller.inspect()` continues to describe the controller's checkpoint interface and unknown aggregate metering. `show-execution` describes the attached foreground process observation. It does not make every registered run continuously supervised. Guardian diagnosis and recovery remain explicit coordinator actions within reserved allowances.
+
+Run `python3 -m unittest discover -s test -v`. Launcher tests execute fake local CLIs to exercise argument selection, persisted claims, provider failures, permission denials, unknown metering, heartbeat without progress, process deadlines, output bounds, and public CLI integration. They do not invoke real models. Local CLI help and official references were inspected, but authenticated execution against real Codex and Claude Code services remains unverified.
