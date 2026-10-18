@@ -1,0 +1,1 @@
+Synthetic check: cancellation rejects new work after disposal.

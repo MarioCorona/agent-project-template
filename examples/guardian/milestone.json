@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "run_id": "example-run-1",
+  "sequence": 2,
+  "event_type": "milestone",
+  "state": "STARTING",
+  "activity_id": "synthetic-cancellation-check",
+  "evidence_refs": [
+    {
+      "path": "evidence.txt",
+      "sha256": "12ad5f26a137d2b751eb852f68990b47bd20102a09b63d48d748313926dda03e"
+    }
+  ]
+}

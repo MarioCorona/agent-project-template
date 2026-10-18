@@ -1,0 +1,14 @@
+{
+  "max_launches": 8,
+  "reserved_review": 1,
+  "reserved_recovery": 2,
+  "max_guardian_calls": 1,
+  "max_nonprogress_handoffs": 2,
+  "repeated_finding_threshold": 2,
+  "liveness_seconds": 90,
+  "progress_seconds": 600,
+  "run_seconds": 1800,
+  "wait_seconds": 300,
+  "milestone_interval_seconds": 60,
+  "max_milestones_per_run": 64
+}

@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "run_id": "example-run-1",
+  "sequence": 3,
+  "event_type": "state",
+  "state": "COMPLETED"
+}

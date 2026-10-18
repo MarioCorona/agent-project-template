@@ -1,0 +1,14 @@
+{
+  "work_item_id": "example-cancellation",
+  "scope_key": "example:contract:cancellation",
+  "task_id": "example-review",
+  "run_id": "example-run-1",
+  "agent_id": "example-auditor",
+  "role": "lld-auditor",
+  "category": "review",
+  "target_revision": "illustrative-input-v1",
+  "dependency_revisions": {},
+  "acceptance_criteria": [
+    "synthetic cancellation check recorded"
+  ]
+}

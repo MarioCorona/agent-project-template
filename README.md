@@ -2,7 +2,7 @@
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
-The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) is accepted as an initial baseline; the guardian/controller and heartbeat runtime are not yet implemented. Native adapter discovery and execution remain unverified in this environment.
+The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local deterministic controller](docs/guardian-controller.md) for event replay, progress checks, and persistent limits. Guardian reasoning, live host telemetry, and cancellation integration remain pending. Native adapter discovery and execution remain unverified in this environment.
 
 ## Repository Layout
 
@@ -12,6 +12,7 @@ The first version includes six specialist role instructions, adapter templates f
 - `rules/`: shared workflow and documentation rules.
 - `examples/`: illustrative configurations and designs, to be added as agreed.
 - `scripts/`: project initialization and static adapter validation.
+- `src/guardian/`: deterministic local supervision controller.
 - `test/`: regression and integration checks for the repository tooling.
 
 ## Templates
@@ -52,6 +53,10 @@ python3 scripts/initialize_project.py apply --target /path/to/project
 ```
 
 Partial answers persist across sessions. Repeated clean runs preserve identical content. Existing differing files are retained and reported for reconciliation. See the [CLI guide](rules/bootstrap-cli.md) for answer types, conditional questions, runtime profiles, and exit codes. The [example answers](examples/bootstrap-answers.json) are illustrative, not defaults or authorization.
+
+## Guardian Controller
+
+Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. Initialization does not yet install or enable live guardian supervision in consuming projects.
 
 ## Generated Project Layout
 
