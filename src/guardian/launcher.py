@@ -69,15 +69,18 @@ class Launcher:
         self.db.execute('UPDATE executions SET observation=? WHERE run_id=?',
                         (encoded(observation), observation['run_id']))
 
-    def emit(self, run_id, state=None):
+    def emit(self, run_id, state=None, evidence=None):
         with self.controller.transaction():
             run = self.controller.run(run_id)
             if run['state'] not in ACTIVE:
                 return False
-            return self.controller.ingest(dict(v=1, run_id=run_id, sequence=run['sequence'] + 1,
-                event_type='state' if state else 'pulse', state=state or run['state']), 'runner', fresh=True)
+            event = dict(v=1, run_id=run_id, sequence=run['sequence'] + 1,
+                         event_type='state' if state else 'pulse', state=state or run['state'])
+            if evidence:
+                event.update(activity_id='final-artifacts', evidence_refs=evidence)
+            return self.controller.ingest(event, 'runner', fresh=True)
 
-    def execute(self, run_id, task, executable=None):
+    def execute(self, run_id, task, executable=None, evidence_paths=None):
         require(os.name == 'posix', 'This launcher requires POSIX process groups and selectors')
         require(isinstance(task, str) and 0 < len(task.encode()) <= 16 * 1024, 'Task must contain 1..16384 bytes')
         plan = self.router.get_plan(run_id)
@@ -87,13 +90,20 @@ class Launcher:
                     'docs/agents/' + plan['role'] + '.md')
         for name in required:
             require((self.controller.workspace / name).is_file(), 'Missing project instructions: ' + name)
+        initial_evidence = self.controller.snapshot_evidence(evidence_paths if evidence_paths is not None else [], allow_missing=True)
+        # Reject an oversized final event before consuming a process attempt.
+        probe = dict(v=1, run_id=run_id, sequence=2**63 - 1, event_type='state', state='COMPLETED',
+                     activity_id='final-artifacts', evidence_refs=[dict(item, sha256='0' * 64) for item in initial_evidence])
+        require(len(encoded(probe).encode()) <= 2048, 'Final evidence exceeds terminal event payload limit')
         command = command_for(plan, adapter, executable or plan['requested']['provider'])
         # Claim once, before process creation. A crash cannot silently reuse a launch.
         observation = dict(v=1, run_id=run_id, state='CLAIMED', requested=plan['requested'],
                            confirmed={'model': None, 'effort': None}, usage=None, cost_usd=None,
                            exit_code=None, reason=None, pid=None, output_truncated=False,
                            acceptance='UNVERIFIED', supervision='foreground child process',
-                           usage_scope='last provider terminal event; not a billing total')
+                           usage_scope='last provider terminal event; not a billing total',
+                           initial_evidence=initial_evidence, final_evidence=[], final_evidence_sequence=None,
+                           terminal_delivery='PENDING')
         with self.controller.transaction():
             require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')
             run = self.controller.run(run_id)
@@ -115,7 +125,8 @@ class Launcher:
             observation['output_directory'] = str(directory.relative_to(self.controller.workspace))
             prompt = encoded({'assignment': {key: run[key] for key in ('id', 'work_id', 'task_id', 'role', 'target')},
                               'dependency_revisions': json.loads(run['dependencies']),
-                              'acceptance_criteria': json.loads(run['criteria']), 'task': task})
+                              'acceptance_criteria': json.loads(run['criteria']),
+                              'final_evidence_paths': [item['path'] for item in initial_evidence], 'task': task})
             prompt_path = directory / 'prompt.json'
             with prompt_path.open('x', encoding='utf-8') as output:
                 output.write(prompt)
@@ -231,9 +242,29 @@ class Launcher:
             selector.close()
             for output in files:
                 output.close()
+            # Capture only declared outputs, after the owned process group has stopped.
+            if observation['state'] == 'COMPLETED' and initial_evidence:
+                try:
+                    final = self.controller.snapshot_evidence([item['path'] for item in initial_evidence])
+                    require(all(old['sha256'] != new['sha256'] for old, new in zip(initial_evidence, final)),
+                            'Declared final evidence must be created or changed during the run')
+                    observation['final_evidence'] = final
+                except (ValueError, OSError) as error:
+                    observation.update(state='FAILED', reason='final_evidence_error: ' + str(error)[:512])
             if 'output_directory' in observation:
                 # Keep the terminal observation even if ledger delivery fails.
                 (directory / 'result.json').write_text(encoded(observation), encoding='utf-8')
-            self.emit(run_id, observation['state'])
-            self.save(observation)
+            with self.controller.transaction():
+                if observation['final_evidence']:
+                    delivery = self.emit(run_id, observation['state'], evidence=observation['final_evidence'])
+                else:
+                    delivery = self.emit(run_id, observation['state'])
+                observation['terminal_delivery'] = 'DELIVERED' if delivery else 'ALREADY_TERMINAL'
+                if not delivery:
+                    observation.update(state=self.controller.run(run_id)['state'], reason='ledger_terminal')
+                if delivery and observation['final_evidence']:
+                    observation['final_evidence_sequence'] = delivery['sequence']
+                self.save(observation)
+            if 'output_directory' in observation:
+                (directory / 'result.json').write_text(encoded(observation), encoding='utf-8')
         return observation

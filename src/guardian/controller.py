@@ -285,24 +285,35 @@ class Controller:
             require(isinstance(item['sha256'], str) and len(item['sha256']) == 64 and all(c in '0123456789abcdef' for c in item['sha256']), 'Invalid evidence hash')
         require(len({item['path'] for item in evidence}) == len(evidence), 'Duplicate evidence paths')
 
-    def _verify_evidence(self, evidence):
-        require(bool(evidence), 'Progress requires referenced evidence')
-        signatures = []
-        for item in evidence:
-            relative = Path(item['path'])
+    def snapshot_evidence(self, paths, allow_missing=False):
+        """Hash bounded workspace artifacts without claiming semantic progress."""
+        require(isinstance(paths, list) and len(paths) <= 8, 'Invalid evidence paths')
+        snapshots = []
+        for name in paths:
+            text(name, 'evidence path', 512)
+            relative = Path(name)
             require(not relative.is_absolute() and '..' not in relative.parts and relative.parts, 'Evidence must stay within the workspace')
             require(not any(part.startswith('.') for part in relative.parts), 'Hidden runtime and credential files are not progress evidence')
             path = self.workspace
             for component in relative.parts:
                 path = path / component
                 require(not path.is_symlink(), 'Symlink evidence is not supported')
+            if allow_missing and not path.exists():
+                snapshots.append({'path': relative.as_posix(), 'sha256': None})
+                continue
             require(path.is_file() and path.stat().st_size <= 2 * 1024 * 1024, 'Evidence is missing or exceeds 2 MiB')
             with path.open('rb') as evidence_file:
                 content = evidence_file.read(2 * 1024 * 1024 + 1)
             require(len(content) <= 2 * 1024 * 1024, 'Evidence exceeds 2 MiB')
-            digest = hashlib.sha256(content).hexdigest()
-            require(digest == item['sha256'], 'Evidence changed since the reported milestone')
-            signatures.append(digest)
+            snapshots.append({'path': relative.as_posix(), 'sha256': hashlib.sha256(content).hexdigest()})
+        require(len({item['path'] for item in snapshots}) == len(snapshots), 'Duplicate evidence paths')
+        return snapshots
+
+    def _verify_evidence(self, evidence):
+        require(bool(evidence), 'Progress requires referenced evidence')
+        snapshots = self.snapshot_evidence([item['path'] for item in evidence])
+        require(all(actual['sha256'] == claimed['sha256'] for actual, claimed in zip(snapshots, evidence)), 'Evidence changed since the reported milestone')
+        signatures = [item['sha256'] for item in snapshots]
         return hashlib.sha256(encoded(sorted(set(signatures))).encode()).hexdigest()
 
     def confirm_progress(self, run_id, sequence, outcome_key, verifier, resolved_findings=None):
@@ -335,7 +346,9 @@ class Controller:
             require(run['state'] == 'COMPLETED', 'Run has not reported completion')
             require(verifier != run['agent_id'], 'Completion requires a distinct verifier')
             require(set(verified_criteria) == set(json.loads(run['criteria'])), 'All assignment criteria must be explicitly verified')
-            require(self.db.execute('SELECT 1 FROM milestones WHERE run_id=? AND confirmed=1', (run_id,)).fetchone(), 'Completion needs confirmed evidence; the verifier must also check all assignment criteria')
+            milestone = self.db.execute('SELECT * FROM milestones WHERE run_id=? ORDER BY sequence DESC LIMIT 1', (run_id,)).fetchone()
+            require(milestone is not None and milestone['confirmed'], 'Completion needs confirmed evidence from the latest milestone; the verifier must also check all assignment criteria')
+            self._verify_evidence(json.loads(milestone['evidence']))
             self.db.execute('UPDATE runs SET accepted=1 WHERE id=?', (run_id,))
         return {'handoff_accepted': True, 'design_approved': False}
 

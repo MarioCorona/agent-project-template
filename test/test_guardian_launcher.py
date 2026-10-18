@@ -56,8 +56,167 @@ class LauncherTests(unittest.TestCase):
         path.chmod(0o700)
         return str(path)
 
-    def execute(self, body):
-        return self.launcher.execute(self.run_id, 'Perform only the assigned synthetic check.', self.fake(body))
+    def execute(self, body, evidence_paths=None):
+        return self.launcher.execute(self.run_id, 'Perform only the assigned synthetic check.', self.fake(body), evidence_paths=evidence_paths)
+
+    def report(self, content='Synthetic evidence'):
+        path = self.root / 'docs/report.md'
+        path.write_text(content)
+        return path
+
+    def test_final_artifact_is_confirmed_and_accepted_only_by_explicit_verification(self):
+        self.reserve()
+        result = self.execute('data=json.load(sys.stdin)\nassert data["final_evidence_paths"]==["docs/report.md"]\nopen("docs/report.md","w").write("Verified synthetic report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'COMPLETED')
+        self.assertEqual(result['terminal_delivery'], 'DELIVERED')
+        sequence = result['final_evidence_sequence']
+        self.assertEqual(sequence, self.controller.run(self.run_id)['sequence'])
+        self.assertEqual(result['final_evidence'][0]['path'], 'docs/report.md')
+        self.assertEqual(self.controller.run(self.run_id)['accepted'], 0)
+        self.assertEqual(self.controller.db.execute('SELECT confirmed FROM milestones').fetchone()[0], 0)
+        with self.assertRaisesRegex(SupervisionError, 'confirmed evidence'):
+            self.controller.accept_completion(self.run_id, 'coordinator', self.assignment['acceptance_criteria'])
+        with self.assertRaisesRegex(SupervisionError, 'own progress'):
+            self.controller.confirm_progress(self.run_id, sequence, 'report-checked', self.assignment['agent_id'])
+        confirmed = self.controller.confirm_progress(self.run_id, sequence, 'report-checked', 'coordinator')
+        self.assertTrue(confirmed['progress_confirmed'])
+        with self.assertRaisesRegex(SupervisionError, 'All assignment criteria'):
+            self.controller.accept_completion(self.run_id, 'coordinator', [])
+        accepted = self.controller.accept_completion(self.run_id, 'coordinator', self.assignment['acceptance_criteria'])
+        self.assertTrue(accepted['handoff_accepted'])
+        self.assertFalse(accepted['design_approved'])
+        self.assertEqual(self.launcher.observation(self.run_id)['acceptance'], 'UNVERIFIED')
+
+    def test_changed_final_artifact_fails_later_confirmation(self):
+        self.reserve()
+        result = self.execute('open("docs/report.md","w").write("Original report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.report('Changed report')
+        with self.assertRaisesRegex(SupervisionError, 'Evidence changed'):
+            self.controller.confirm_progress(self.run_id, result['final_evidence_sequence'], 'report-checked', 'coordinator')
+        self.assertEqual(self.controller.run(self.run_id)['accepted'], 0)
+
+    def test_artifact_changed_after_confirmation_cannot_be_accepted(self):
+        self.reserve()
+        result = self.execute('open("docs/report.md","w").write("Original report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.controller.confirm_progress(self.run_id, result['final_evidence_sequence'], 'report-checked', 'coordinator')
+        self.report('Changed after verification')
+        with self.assertRaisesRegex(SupervisionError, 'Evidence changed'):
+            self.controller.accept_completion(self.run_id, 'coordinator', self.assignment['acceptance_criteria'])
+        self.assertEqual(self.controller.run(self.run_id)['accepted'], 0)
+
+    def test_verified_interim_evidence_cannot_accept_an_unverified_final_report(self):
+        self.reserve()
+        self.report('Interim report')
+        self.controller.ingest(dict(v=1, run_id=self.run_id, sequence=1, event_type='milestone',
+            state='STARTING', activity_id='interim', evidence_refs=self.controller.snapshot_evidence(['docs/report.md'])), 'agent')
+        self.controller.confirm_progress(self.run_id, 1, 'interim-checked', 'coordinator')
+        result = self.execute('open("docs/report.md","w").write("Final report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'COMPLETED')
+        with self.assertRaisesRegex(SupervisionError, 'latest milestone'):
+            self.controller.accept_completion(self.run_id, 'coordinator', self.assignment['acceptance_criteria'])
+        self.controller.confirm_progress(self.run_id, result['final_evidence_sequence'], 'final-checked', 'coordinator')
+        self.assertTrue(self.controller.accept_completion(self.run_id, 'coordinator', self.assignment['acceptance_criteria'])['handoff_accepted'])
+
+    def test_claude_final_artifact_uses_the_same_handoff_contract(self):
+        self.reserve('claude')
+        result = self.execute('open("docs/report.md","w").write("Synthetic Claude report")\nprint(json.dumps({"type":"result","subtype":"success","is_error":False}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'COMPLETED')
+        self.assertIsNotNone(result['final_evidence_sequence'])
+
+    def test_missing_declared_output_fails_even_after_provider_success(self):
+        self.reserve()
+        result = self.execute('print(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertIn('final_evidence_error', result['reason'])
+        self.assertEqual(result['final_evidence'], [])
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM milestones').fetchone()[0], 0)
+
+    def test_unchanged_declared_output_is_not_a_fresh_report(self):
+        self.report()
+        self.reserve()
+        result = self.execute('print(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertIn('created or changed', result['reason'])
+
+    def test_updated_existing_report_is_captured(self):
+        self.report()
+        self.reserve()
+        result = self.execute('open("docs/report.md","w").write("Updated evidence")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'COMPLETED')
+        self.assertNotEqual(result['initial_evidence'][0]['sha256'], result['final_evidence'][0]['sha256'])
+
+    def test_invalid_evidence_paths_fail_before_process_claim(self):
+        self.reserve()
+        outside = self.root / 'link'
+        outside.symlink_to(self.root / 'docs', target_is_directory=True)
+        cases = [ ['../outside.md'], [str(self.root / 'absolute.md')], ['.agent-runtime/report.md'],
+                  ['link/report.md'], ['docs/a.md', 'docs/./a.md'], ['docs/r.md'] * 9,
+                  [('a' * 240) + str(i) + '.md' for i in range(8)]]
+        for paths in cases:
+            with self.subTest(paths=paths), self.assertRaises(SupervisionError):
+                self.launcher.execute(self.run_id, 'Synthetic task', evidence_paths=paths)
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM executions').fetchone()[0], 0)
+
+    def test_final_symlink_output_is_rejected(self):
+        self.reserve()
+        result = self.execute('os.symlink("../AGENTS.md", "docs/report.md")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertIn('Symlink', result['reason'])
+
+    def test_oversized_final_output_is_rejected(self):
+        self.reserve()
+        result = self.execute('open("docs/report.md","w").write("x"*(2*1024*1024+1))\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertIn('2 MiB', result['reason'])
+
+    def test_provider_failure_does_not_attach_a_successful_handoff(self):
+        self.reserve()
+        result = self.execute('open("docs/report.md","w").write("Partial report")\nprint(json.dumps({"type":"turn.failed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'FAILED')
+        self.assertEqual(result['final_evidence'], [])
+
+    def test_final_evidence_bypasses_routine_rate_and_history_limits(self):
+        self.controller.policy = replace(self.policy, max_milestones_per_run=1)
+        self.reserve()
+        self.report('Interim report')
+        interim = self.controller.snapshot_evidence(['docs/report.md'])
+        self.controller.ingest(dict(v=1, run_id=self.run_id, sequence=1, event_type='milestone',
+            state='STARTING', activity_id='interim', evidence_refs=interim), 'agent')
+        result = self.execute('open("docs/report.md","w").write("Final report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'COMPLETED')
+        self.assertEqual(self.controller.run(self.run_id)['milestone_count'], 2)
+
+    def test_failed_evidence_delivery_retains_hashes_without_claiming_delivery(self):
+        self.reserve()
+        emit = self.launcher.emit
+        def fail_terminal(run_id, state=None, evidence=None):
+            if state == 'COMPLETED':
+                raise sqlite3.OperationalError('Synthetic delivery failure')
+            return emit(run_id, state, evidence)
+        with patch.object(self.launcher, 'emit', side_effect=fail_terminal):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.execute('open("docs/report.md","w").write("Final report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        result = json.loads(next((self.root / '.agent-runtime/guardian/executions').glob('*/result.json')).read_text())
+        self.assertEqual(result['terminal_delivery'], 'PENDING')
+        self.assertEqual(result['final_evidence'][0]['path'], 'docs/report.md')
+        self.assertIsNone(result['final_evidence_sequence'])
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM milestones').fetchone()[0], 0)
+
+    def test_external_terminal_transition_is_not_reopened_for_final_evidence(self):
+        self.reserve()
+        emit = self.launcher.emit
+        def interrupt_before_delivery(run_id, state=None, evidence=None):
+            if state == 'COMPLETED':
+                run = self.controller.run(run_id)
+                self.controller.ingest(dict(v=1, run_id=run_id, sequence=run['sequence'] + 1,
+                    event_type='state', state='INTERRUPTED'), 'agent')
+            return emit(run_id, state, evidence)
+        with patch.object(self.launcher, 'emit', side_effect=interrupt_before_delivery):
+            result = self.execute('open("docs/report.md","w").write("Final report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
+        self.assertEqual(result['state'], 'INTERRUPTED')
+        self.assertEqual(result['terminal_delivery'], 'ALREADY_TERMINAL')
+        self.assertIsNone(result['final_evidence_sequence'])
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM milestones').fetchone()[0], 0)
 
     def test_codex_completion_preserves_unknown_settings_and_requires_verification(self):
         self.reserve()
@@ -224,7 +383,7 @@ class LauncherTests(unittest.TestCase):
         workspace.mkdir()
         self.instructions(workspace)
         binary = self.root / 'codex'
-        binary.write_text('#!' + sys.executable + '\nprint(\'{"type":"turn.completed"}\')\n')
+        binary.write_text('#!' + sys.executable + '\nopen("docs/report.md","w").write("Synthetic final report")\nprint(\'{"type":"turn.completed"}\')\n')
         binary.chmod(0o700)
         task = self.root / 'task.txt'
         task.write_text('Synthetic task only')
@@ -235,11 +394,18 @@ class LauncherTests(unittest.TestCase):
         for args in [('init', '--policy', str(ROOT / 'examples/guardian/policy.json')),
                      ('configure-routing', '--input', str(ROOT / 'examples/guardian/routing.json')),
                      ('plan-runtime', '--assignment', str(ROOT / 'examples/guardian/assignment.json')),
-                     ('launch', '--run', self.run_id, '--task', str(task)),
+                     ('launch', '--run', self.run_id, '--task', str(task), '--evidence', 'docs/report.md'),
                      ('show-execution', '--run', self.run_id)]:
             result = cli(*args)
             self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)['state'], 'COMPLETED')
+        sequence = json.loads(result.stdout)['final_evidence_sequence']
+        result = cli('confirm-progress', '--run', self.run_id, '--sequence', str(sequence), '--outcome', 'synthetic-report-verified', '--verifier', 'coordinator')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = cli('accept-completion', '--run', self.run_id, '--verifier', 'coordinator', '--criterion', self.assignment['acceptance_criteria'][0])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(json.loads(result.stdout)['handoff_accepted'])
+        self.assertFalse(json.loads(result.stdout)['design_approved'])
         self.assertNotEqual(cli('launch', '--run', self.run_id, '--task', str(task)).returncode, 0)
 
 

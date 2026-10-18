@@ -80,6 +80,7 @@ def main():
     launch = commands.add_parser('launch')
     launch.add_argument('--run', required=True)
     launch.add_argument('--task', type=Path, required=True, help='UTF-8 task instructions, at most 16 KiB')
+    launch.add_argument('--evidence', action='append', default=[], help='Expected workspace-relative output; repeat for up to eight final artifacts')
     observation = commands.add_parser('show-execution')
     observation.add_argument('--run', required=True)
     args = parser.parse_args()
@@ -130,7 +131,7 @@ def main():
         elif args.command == 'launch':
             if args.task.stat().st_size > 16 * 1024:
                 raise ValueError('Task exceeds 16 KiB')
-            result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'))
+            result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence)
         elif args.command == 'show-execution':
             result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
         else:

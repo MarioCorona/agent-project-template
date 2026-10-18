@@ -62,6 +62,8 @@ The [runtime planning guide](docs/guardian-routing.md) covers project-specific p
 
 The [launcher guide](docs/guardian-launcher.md) covers explicit CLI execution, process heartbeats, timeouts, cancellation, and observed settings. `launch` can invoke paid models; it requires a reserved plan and project instructions. Automated tests use fake executables without model calls. The launcher is a foreground process supervisor; automatic guardian diagnosis and crash recovery remain future work.
 
+Declare final output reports with `launch --evidence <workspace-relative-path>`. The launcher attaches their hashes to the terminal handoff; the coordinator must inspect the report, explicitly confirm evidence, and accept all assignment criteria. Process success never automatically accepts a handoff or approves a design.
+
 ## Generated Project Layout
 
 At the project root:

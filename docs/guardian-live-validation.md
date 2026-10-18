@@ -31,4 +31,6 @@ This validates one authenticated Codex foreground execution using the role instr
 
 The guardian report was examined by the coordinating agent. It was not submitted through `accept-completion`: the launcher does not yet collect a final artifact-bearing milestone, and this run had no pre-terminal milestone to confirm. The controller cannot append a milestone after a terminal transition. Connecting final report evidence to the completion verification procedure is a remaining integration task; a successful process must not be presented as an accepted workflow handoff.
 
+Subsequent implementation added [declared final evidence collection](guardian-launcher.md#final-evidence-and-completion-acceptance), with fake-process coverage through explicit controller acceptance. The limitation above describes the tested revision and this historical run; it has not been retroactively reopened or accepted. The later integration has not used another live model session.
+
 No additional live launch is authorized by this record. Repeat validation only within the current project's explicit resource authority.
