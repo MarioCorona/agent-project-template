@@ -13,6 +13,7 @@ import tomllib
 
 from .controller import ACTIVE, encoded, require
 from .routing import RuntimeRouter
+from .monitor import Monitor
 
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_LINE = 64 * 1024
@@ -81,9 +82,14 @@ class Launcher:
             return self.controller.ingest(event, 'runner', fresh=True)
 
     def execute(self, run_id, task, executable=None, evidence_paths=None):
+        monitor = Monitor(self.controller)
+        if not monitor.status()['admission']:
+            monitor.checkpoint_if_safe()
+        monitor.admit()
         require(os.name == 'posix', 'This launcher requires POSIX process groups and selectors')
         require(isinstance(task, str) and 0 < len(task.encode()) <= 16 * 1024, 'Task must contain 1..16384 bytes')
         plan = self.router.get_plan(run_id)
+        monitor.admit(plan['requested']['provider'])
         adapter = self.router.render_adapter(run_id, self.repository)
         required = ('AGENTS.md', 'PROJECT_CONFIG.md', 'docs/agents/README.md',
                     'docs/agents/runtime-policy.md', 'docs/documentation-rules.md',
@@ -148,11 +154,24 @@ class Launcher:
             success = False
             provider_failed = False
             last_pulse = time.monotonic()
+            drain_deadline = None
+            last_monitor_check = 0
             interval = min(30, self.controller.policy.liveness_seconds / 3,
                            self.controller.policy.run_seconds / 3, self.controller.policy.progress_seconds / 3)
             while selector.get_map() or process.poll() is None:
                 run = self.controller.run(run_id)
                 now = self.controller.clock()
+                if time.monotonic() - last_monitor_check >= 1:
+                    pressure = monitor.status()
+                    last_monitor_check = time.monotonic()
+                    if pressure['stop_active']:
+                        if drain_deadline is None:
+                            drain_deadline = time.monotonic() + pressure['drain_seconds']
+                            observation['checkpoint_trigger'] = pressure
+                            monitor.checkpoints.set_meta('checkpoint_requested', pressure)
+                        if pressure['stage'] == 'EMERGENCY' or time.monotonic() >= drain_deadline:
+                            observation['reason'] = 'quota_or_context_checkpoint'
+                            break
                 if run['state'] not in ACTIVE:
                     observation['reason'] = 'ledger_terminal'
                     break
@@ -267,4 +286,9 @@ class Launcher:
                 self.save(observation)
             if 'output_directory' in observation:
                 (directory / 'result.json').write_text(encoded(observation), encoding='utf-8')
+            if monitor.binding:
+                checkpoint = monitor.checkpoint_if_safe()
+                if checkpoint:
+                    observation['checkpoint'] = checkpoint
+                    self.save(observation)
         return observation

@@ -174,6 +174,8 @@ class Controller:
         return row
 
     def register(self, assignment):
+        from .monitor import admission
+        admission(self)
         required = {'work_item_id', 'scope_key', 'task_id', 'run_id', 'agent_id', 'role', 'category', 'target_revision', 'dependency_revisions', 'acceptance_criteria'}
         require(isinstance(assignment, dict) and set(assignment) == required, 'Invalid assignment fields')
         for key in required - {'dependency_revisions', 'acceptance_criteria'}:

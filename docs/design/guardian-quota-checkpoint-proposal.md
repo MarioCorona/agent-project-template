@@ -1,7 +1,9 @@
 # Shared Quota Monitoring and Resumable Checkpoints
 
-- Status: Draft proposal; suggested thresholds are not active configuration.
+- Status: Accepted implementation baseline; monitoring remains opt-in per project.
 - Date: 2026-10-19.
+- Acceptance: User authorized implementation of quota and context controls with deterministic checkpoint preservation on 2026-10-19.
+- Implementation: Shared quota registry, foreground Codex quota reader, project admission gates, context hooks, recovery writers, and authorized Git preservation. See the [operating guide](../guardian-monitor.md). Verified with simulated providers, fake model processes, and temporary Git remotes; no new live model test is claimed.
 - Related design: [Guardian v1](guardian-proposal.md).
 - Scope: Detect account-wide quota pressure and preserve resumable project work before model access is exhausted.
 - User requirement: Monitor the current usage window and weekly allowance, account for concurrent projects, save current work and next actions, commit and push when authorized, and leave current state in both `AGENTS.md` and `CLAUDE.md`.
@@ -10,7 +12,7 @@
 
 Percentages in this proposal mean **remaining allowance**, not consumed allowance or a percentage of the project's own token count. Ten percent remaining means approximately 90 percent consumed in the relevant provider window.
 
-A short provider quota window, a weekly provider quota window, a project-specific spending allowance, and a conversation's context window are separate signals. The meaning of the user's phrase "current session" is pending clarification; the provider-window policy below is a concrete proposal, and context preservation has a separate rule. Never substitute aggregate token counts for a quota percentage or a context-capacity measurement.
+A short provider quota window, a weekly provider quota window, a project-specific spending allowance, and a conversation's context window are separate signals. The user authorized the recommended separate protection for provider quota and conversation context. Never substitute aggregate token counts for a quota percentage or a context-capacity measurement.
 
 Codex exposes account quota snapshots and update notifications through `account/rateLimits/read` and `account/rateLimits/updated`. A snapshot can contain multiple metered buckets and windows with `usedPercent`, `windowDurationMins`, and `resetsAt`. These fields describe observed provider windows, not an exclusive allowance reserved for this repository. See the [official app-server reference](https://learn.chatgpt.com/docs/app-server).
 
@@ -103,7 +105,7 @@ Routine durable handoffs protect against compaction even without an exact contex
 
 ## Implementation Boundaries and Verification
 
-This draft adds no live observer, shared admission service, quota enforcement, root-file mutation, automatic Git action, or active threshold. The existing controller and launcher remain as documented. The earlier single live smoke authorization does not authorize new model invocations for this feature.
+The implementation supplies a shared local observation registry, an explicitly configured foreground account reader, admission and interruption gates, a host-fed context signal, managed recovery writers, and bounded authorized Git preservation. It does not silently install a daemon, enable monitoring in this template repository, infer this chat's context capacity, or provide a native Claude quota reader. The earlier single live smoke authorization does not authorize new model invocations for this feature. Read the operating guide for implemented behavior and limits, including explicit account-policy reconciliation, zero default drain time, and one automatic checkpoint attempt per incident.
 
 Implement in increments: provider-neutral observation schema and deterministic policy evaluation; shared host admission and runtime integration; durable checkpoint/document writers; bounded Git preservation; consuming-project configuration and template reconciliation. Keep provider-specific quota readers separate from role instructions. A Claude adapter must declare its actual observation capabilities rather than inventing a session or weekly percentage.
 

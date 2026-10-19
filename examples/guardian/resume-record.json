@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "task": "Implement the approved parser contract",
+  "phase": "Implementation incomplete",
+  "unfinished": "Boundary handling and required verification remain incomplete; no acceptance or design approval is claimed.",
+  "next_action": "Inspect the boundary case in src/parser.py, implement the approved correction, and run the configured targeted tests.",
+  "validation": "NOT RUN: required parser checks. No passing result is inferred.",
+  "owned_paths": ["src/parser.py"]
+}

@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "thresholds": {"short": [30, 20, 10], "weekly": [25, 15, 10], "context": [30, 20, 10]},
+  "poll_seconds": {"normal": 60, "prepare": 30, "checkpoint": 15},
+  "closure_seconds": 120,
+  "delay_seconds": 30,
+  "margin_points": 5,
+  "burst_points": 0,
+  "stale_grace_seconds": 60,
+  "hysteresis_points": 5,
+  "resume_seconds": 30,
+  "context_required": false
+}

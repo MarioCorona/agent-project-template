@@ -6,11 +6,14 @@ import json
 from pathlib import Path
 import sqlite3
 import sys
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from guardian import Controller, Policy
 from guardian.routing import RuntimeRouter, validate_policy
 from guardian.launcher import Launcher
+from guardian.monitor import Monitor
+from guardian.checkpoint import Checkpoints
 
 
 def load(path):
@@ -83,6 +86,31 @@ def main():
     launch.add_argument('--evidence', action='append', default=[], help='Expected workspace-relative output; repeat for up to eight final artifacts')
     observation = commands.add_parser('show-execution')
     observation.add_argument('--run', required=True)
+    configure_monitor = commands.add_parser('configure-monitor')
+    configure_monitor.add_argument('--input', type=Path, required=True, help='Explicit account binding, policy, and Git authority')
+    configure_monitor.add_argument('--from-project', action='store_true', help='Load policy from saved guardian_monitor preferences')
+    observe_quota = commands.add_parser('observe-quota')
+    observe_quota.add_argument('--input', type=Path, required=True)
+    observe_quota.add_argument('--fresh', action='store_true', required=True, help='Trusted host observed these current account windows; never replay')
+    context = commands.add_parser('observe-context')
+    context.add_argument('--session', required=True)
+    context.add_argument('--sequence', type=int, required=True)
+    context.add_argument('--remaining', type=float, required=True)
+    commands.add_parser('inspect-monitor')
+    commands.add_parser('refresh-quota')
+    watch = commands.add_parser('watch-monitor')
+    watch.add_argument('--ticks', type=int, help='Stop after a bounded number of watcher ticks')
+    resume_quota = commands.add_parser('resume-quota')
+    resume_quota.add_argument('--reconciled', action='store_true', required=True)
+    resume_project = commands.add_parser('resume-project')
+    resume_project.add_argument('--reconciled', action='store_true', required=True)
+    resume_context = commands.add_parser('resume-context')
+    resume_context.add_argument('--context-session', required=True)
+    save = commands.add_parser('save-work')
+    save.add_argument('--input', type=Path, required=True)
+    commands.add_parser('show-work')
+    checkpoint = commands.add_parser('checkpoint')
+    checkpoint.add_argument('--reason', default='explicit coordinator checkpoint')
     args = parser.parse_args()
     controller = None
     try:
@@ -134,6 +162,65 @@ def main():
             result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence)
         elif args.command == 'show-execution':
             result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
+        elif args.command == 'configure-monitor':
+            settings = load(args.input)
+            if args.from_project:
+                from initialize_project import read_configuration
+                answers, _ = read_configuration(root)
+                settings['policy'] = answers.get('guardian_monitor')
+            result = Monitor(controller).configure(settings)
+        elif args.command == 'observe-quota':
+            registry = Monitor(controller).registry()
+            try:
+                result = registry.observe(load(args.input))
+            finally:
+                registry.close()
+            result['checkpoint'] = Monitor(controller).checkpoint_if_safe()
+        elif args.command == 'observe-context':
+            monitor = Monitor(controller)
+            result = monitor.context(args.session, args.sequence, args.remaining)
+            result['checkpoint'] = monitor.checkpoint_if_safe(result)
+        elif args.command == 'inspect-monitor':
+            result = Monitor(controller).status()
+        elif args.command == 'refresh-quota':
+            result = Monitor(controller).refresh()
+        elif args.command == 'resume-quota':
+            registry = Monitor(controller).registry()
+            try:
+                result = registry.resume(args.reconciled)
+            finally:
+                registry.close()
+        elif args.command == 'resume-context':
+            result = Monitor(controller).resume_context(args.context_session)
+        elif args.command == 'resume-project':
+            result = Monitor(controller).resume_project(args.reconciled)
+        elif args.command == 'save-work':
+            result = Checkpoints(controller).save_work(load(args.input))
+        elif args.command == 'show-work':
+            checkpoints = Checkpoints(controller)
+            result = {key: checkpoints.meta(key) for key in ('resume_record', 'active_checkpoint', 'checkpoint_attempted')}
+        elif args.command == 'checkpoint':
+            checkpoints = Checkpoints(controller)
+            result = checkpoints.preserve({'reason': args.reason})
+            if checkpoints.meta('checkpoint_requested'):
+                checkpoints.set_meta('checkpoint_attempted', result)
+        elif args.command == 'watch-monitor':
+            if args.ticks is not None and args.ticks < 1:
+                raise ValueError('Watcher ticks must be positive')
+            monitor = Monitor(controller)
+            previous, ticks = None, 0
+            while args.ticks is None or ticks < args.ticks:
+                monitor.refresh()
+                current = monitor.status()
+                current['checkpoint'] = monitor.checkpoint_if_safe(current)
+                signature = (current['stage'], json.dumps(current['checkpoint'], sort_keys=True))
+                if signature != previous:
+                    print(json.dumps(current), flush=True)
+                    previous = signature
+                ticks += 1
+                if args.ticks is None or ticks < args.ticks:
+                    time.sleep(1)
+            return 0
         else:
             result = controller.inspect()
         print(json.dumps(result, indent=2))

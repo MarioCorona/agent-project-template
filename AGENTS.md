@@ -25,3 +25,9 @@
 ## Directory Naming
 
 - Use lowercase names for all project directories.
+
+## Operational Recovery
+
+- Read `docs/operations/guardian/RESUME.md` when present and reconcile its managed checkpoint before resuming work.
+- Preserve unfinished work, validation status, and a concrete next action when observed quota or context pressure requires a checkpoint. Follow `docs/guardian-monitor.md`; a preservation commit does not establish completed implementation or design approval.
+- Monitoring is explicitly configured per consuming project. Do not initialize this template repository as a consuming project or infer that a watchdog is running merely because these instructions exist.

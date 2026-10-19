@@ -140,6 +140,8 @@ class RuntimeRouter:
                     'requested': {key: chosen[key] for key in ('provider', 'model', 'effort')},
                     'confirmed': None, 'runtime_execution': 'NOT_RUN',
                     'reservation_consumed': True}
+            from .monitor import Monitor
+            Monitor(self.controller).admit(chosen['provider'])
             self.controller.register(assignment)
             self.db.execute('INSERT INTO runtime_plans VALUES (?,?,?,?)', (assignment['run_id'], assignment['work_item_id'], int(escalated), encoded(plan)))
         return plan

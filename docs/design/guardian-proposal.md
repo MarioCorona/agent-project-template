@@ -4,6 +4,8 @@
 - Design version: 1
 - Acceptance: User accepted the initial version on 2026-10-18.
 - Implementation: Local deterministic controller, guardian role instructions, authorized runtime planning, a foreground CLI launcher, and declared final evidence collection implemented. One authenticated Codex smoke test completed with host pulses; cancellation and final evidence acceptance have fake-process coverage. Claude Code execution, automatic diagnosis, and crash recovery remain unverified or pending.
+
+The subsequent [quota/context checkpoint extension](guardian-quota-checkpoint-proposal.md) adds explicitly configured shared account observations, separate context hooks, admission gates, and durable authorized Git preservation. Its mechanical recovery behavior is tested with simulated providers and temporary Git remotes; it does not install a background service automatically.
 - Scope: Proposed orchestration and resource supervision for agent tasks.
 
 This document records the accepted version 1 design baseline. Acceptance preserves the design for subsequent implementation; it does not certify an independent audit, register a guardian agent, change the six specialist roles, grant delegation, or modify project configuration. The current [shared agent contract](../../agents/README.md) and [runtime policy](../../agents/runtime-policy.md) remain the governing instructions until the integration is implemented and verified.

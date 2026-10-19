@@ -30,3 +30,10 @@
 ## Directory Naming
 
 - Use lowercase names for all project directories.
+
+## Operational Recovery
+
+- If `docs/operations/guardian/RESUME.md` or a managed recovery block is present, read it before resuming work. Reconcile Git state, incomplete checks, and pending findings; a checkpoint is not completion or design approval.
+- When monitoring is enabled, keep the coordinator's structured recovery record current at meaningful assignment and handoff boundaries. Include unfinished work, validation status, authorized output paths, and the next concrete action. Do not generate model turns just to report status.
+- Honor shared quota and local context admission gates. Other projects may consume the same account allowance; never infer available quota from this project's token count.
+- On a checkpoint request, stop starting model work and preserve known state. The external runner maintains matching managed recovery summaries in both `AGENTS.md` and `CLAUDE.md`, preserving all other instructions. It commits and pushes only within the explicitly configured project authority.

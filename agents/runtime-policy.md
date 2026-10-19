@@ -25,3 +25,5 @@ Escalate for a concrete unresolved reasoning problem within the project's author
 ## Calibration
 
 When available, record settings, elapsed time, usage, actionable findings, repair cycles, and later regressions. Compare representative tasks before claiming one configuration is more effective. Do not reduce review coverage to meet a usage target or call unmeasured assignments benchmark-proven.
+
+When a project enables shared quota/context monitoring, the coordinator keeps a durable recovery record at meaningful boundaries and honors admission gates before new model launches. Account-wide quota includes other projects; conversation context is a separate host signal. Unknown telemetry never establishes available allowance. On a checkpoint request, preserve unfinished work and the next action; the deterministic runner writes the managed entry-point summaries and performs only explicitly authorized Git preservation. Specialists retain their existing prohibition on commits, pushes, recursive delegation, and self-approval.

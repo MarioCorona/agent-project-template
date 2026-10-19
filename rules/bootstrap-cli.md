@@ -65,4 +65,6 @@ Use `configure` with a new partial answer file whenever preferences change, or e
 
 The optional `guardian_routing` answer stores a complete authorized runtime-routing policy and is validated when provided; null or absent does not block basic initialization. It does not install or start the guardian. See the [routing guide](../docs/guardian-routing.md) for synchronization with the controller and the distinct meaning of requested versus executed settings.
 
+The optional `guardian_monitor` answer stores the complete quota/context policy validated by `guardian.quota.validate_policy`. Host-private registry paths, account scopes, and concrete Git checkpoint authority belong to a separate local binding. Initialization does not start a watcher or change existing generated files automatically; explicitly configure the consuming project's monitor using the [operating guide](../docs/guardian-monitor.md).
+
 Two consecutive applies on an untouched generated project produce identical file bytes. Native discovery and model execution remain separate from this static bootstrap verification; see the [runtime guide](runtime-adapters.md).
