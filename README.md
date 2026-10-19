@@ -64,6 +64,8 @@ The [launcher guide](docs/guardian-launcher.md) covers explicit CLI execution, p
 
 Declare final output reports with `launch --evidence <workspace-relative-path>`. The launcher attaches their hashes to the terminal handoff; the coordinator must inspect the report, explicitly confirm evidence, and accept all assignment criteria. Process success never automatically accepts a handoff or approves a design.
 
+The [shared quota and checkpoint proposal](docs/design/guardian-quota-checkpoint-proposal.md) describes account-wide usage monitoring, suggested shutdown reserves, and resumable state in both instruction entry points. It is a draft; its thresholds and automatic preservation actions are not active.
+
 ## Generated Project Layout
 
 At the project root:
