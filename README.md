@@ -68,6 +68,8 @@ The [quota/context monitor](docs/guardian-monitor.md) implements the [shared che
 
 Optional [context compaction](docs/guardian-compaction.md) requests 70% occupied context for the coordinator and 75% for specialists, with checkpoint at 80%. Its host protocol preserves handoffs, bounds attempts, and checks reclaimed space without resetting work budgets. Native settings remain requested until the host confirms the event and revalidates sources.
 
+The [simulated lifecycle validation](docs/guardian-lifecycle-validation.md) connects task execution, quota/context interruption, checkpoint commit/push, and fresh-process continuation using fake models and real local Git remotes. It verifies that findings and budgets survive recovery; it makes no model calls.
+
 ## Generated Project Layout
 
 At the project root:
