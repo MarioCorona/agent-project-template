@@ -102,3 +102,7 @@ This is cooperating single-host foreground supervision, not an installed daemon 
 ## Verification
 
 Run `python3 -m unittest discover -s test -v` and `python3 scripts/validate_adapters.py`. Tests use simulated snapshots, a fake app-server that permits no turn methods, fake model processes, and real temporary local Git remotes. They cover shared gates, dynamic burn, stale and missing windows, replay, reset hysteresis, context separation, active interruption, matching entry-point state, partial-write recovery, unrelated/staged work, failed push retention, explicit retry, and remote revision verification. No live account quota read or new model invocation was used to validate this increment.
+
+## Optional Compaction
+
+The [compaction protocol](guardian-compaction.md) can request earlier recovery at 70% occupied context for the coordinator and 75% for specialists. The existing 20%-remaining checkpoint stays at 80% occupied. Any blocked compaction session also gates admission; retire it only after reconciling incomplete work and meeting its role-specific continuation requirements. Host measurements and semantic revalidation remain required. Automatic file/Git preservation still requires this monitor binding; configuration alone starts no watcher.

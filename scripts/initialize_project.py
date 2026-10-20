@@ -37,9 +37,10 @@ QUESTIONS = {
     'cost_policy': 'What cost limits and runtime escalation authority apply?',
     'guardian_routing': 'Which runtime profile catalog, task routes, and escalation limits are authorized for the optional guardian?',
     'guardian_monitor': 'Which shared quota/context thresholds and checkpoint reserves are authorized for the optional monitor?',
+    'guardian_compaction': 'Which per-role occupied-context thresholds and bounded compaction handoff policy are authorized?',
 }
 LIST_FIELDS = {'verification_checks', 'native_tools'}
-CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy', 'guardian_routing', 'guardian_monitor'}
+CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy', 'guardian_routing', 'guardian_monitor', 'guardian_compaction'}
 PENDING = {'pending', 'not configured', 'pending initialization'}
 
 
@@ -129,6 +130,11 @@ def validate_answers(answers):
             if str(REPOSITORY / 'src') not in sys.path:
                 sys.path.insert(0, str(REPOSITORY / 'src'))
             from guardian.quota import validate_policy
+            validate_policy(value)
+        elif key == 'guardian_compaction':
+            if str(REPOSITORY / 'src') not in sys.path:
+                sys.path.insert(0, str(REPOSITORY / 'src'))
+            from guardian.compaction import validate_policy
             validate_policy(value)
         elif key == 'runtime_settings':
             if not isinstance(value, dict):

@@ -14,6 +14,7 @@ import tomllib
 from .controller import ACTIVE, encoded, require
 from .routing import RuntimeRouter
 from .monitor import Monitor
+from .compaction import Compaction, fingerprint as compaction_fingerprint
 
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_LINE = 64 * 1024
@@ -29,25 +30,31 @@ def token_usage(value):
     return result or None
 
 
-def command_for(plan, adapter, executable):
+def command_for(plan, adapter, executable, compaction=None):
     """Build argument arrays; never enable permission bypass or implicit fallback."""
     requested = plan['requested']
+    preservation = ''
+    if compaction and compaction.get('preserved_handoff'):
+        preservation = ('\nMaintain the assigned compaction handoff at ' + json.dumps(compaction['preserved_handoff']['handoff_ref']['path']) +
+                        ' at safe task boundaries. Preserve decisions, exact governing revisions, open findings, evidence references, and the next action. '
+                        'After compaction re-read and verify these sources. A summary is not audit evidence or approval. '
+                        'Do not compact repeatedly without usable context recovery; preserve a checkpoint instead.\n')
     if requested['provider'] == 'codex':
-        instructions = tomllib.loads(adapter['content'])['developer_instructions']
+        instructions = tomllib.loads(adapter['content'])['developer_instructions'] + preservation
         command = [executable, 'exec', '--json', '--sandbox', 'workspace-write',
                    '-c', 'approval_policy="never"', '-c', 'developer_instructions=' + json.dumps(instructions)]
         if requested['model'] is not None:
             command += ['--model', requested['model'], '-c', 'model_reasoning_effort=' + json.dumps(requested['effort'])]
-        return command + ['-']
+        return command + (compaction['native_args'] if compaction else []) + ['-']
     _, header, instructions = adapter['content'].split('---', 2)
     tools = [line.split(':', 1)[1].strip() for line in header.splitlines() if line.startswith('tools:')]
     require(len(tools) == 1 and bool(tools[0]), 'Claude adapter requires an explicit tool list')
     command = [executable, '--print', '--output-format', 'stream-json', '--verbose',
                '--permission-mode', 'manual', '--permission-prompts', 'none',
-               '--tools', tools[0], '--append-system-prompt', instructions.strip()]
+               '--tools', tools[0], '--append-system-prompt', instructions.strip() + preservation]
     if requested['model'] is not None:
         command += ['--model', requested['model'], '--effort', requested['effort']]
-    return command
+    return command + (compaction['native_args'] if compaction else [])
 
 
 class Launcher:
@@ -81,7 +88,7 @@ class Launcher:
                 event.update(activity_id='final-artifacts', evidence_refs=evidence)
             return self.controller.ingest(event, 'runner', fresh=True)
 
-    def execute(self, run_id, task, executable=None, evidence_paths=None):
+    def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None):
         monitor = Monitor(self.controller)
         if not monitor.status()['admission']:
             monitor.checkpoint_if_safe()
@@ -91,6 +98,14 @@ class Launcher:
         plan = self.router.get_plan(run_id)
         monitor.admit(plan['requested']['provider'])
         adapter = self.router.render_adapter(run_id, self.repository)
+        compactor = Compaction(self.controller)
+        compaction = compactor.native_plan(plan['role'], plan['requested']['provider'], context_window_tokens)
+        if compaction['mode'] == 'NATIVE_REQUESTED':
+            require(compaction_handoff is not None, 'Persist a compaction handoff before launching with role compaction enabled')
+            compaction['preserved_handoff'] = compactor.handoff(compaction_handoff, plan['role'], run_id)
+            if plan['requested']['provider'] == 'claude':
+                override = os.environ.get('CLAUDE_CODE_AUTO_COMPACT_WINDOW')
+                require(override is None or override == str(compaction['threshold_tokens']), 'Claude environment overrides the requested compaction window; reconcile it before launch')
         required = ('AGENTS.md', 'PROJECT_CONFIG.md', 'docs/agents/README.md',
                     'docs/agents/runtime-policy.md', 'docs/documentation-rules.md',
                     'docs/agents/' + plan['role'] + '.md')
@@ -101,7 +116,7 @@ class Launcher:
         probe = dict(v=1, run_id=run_id, sequence=2**63 - 1, event_type='state', state='COMPLETED',
                      activity_id='final-artifacts', evidence_refs=[dict(item, sha256='0' * 64) for item in initial_evidence])
         require(len(encoded(probe).encode()) <= 2048, 'Final evidence exceeds terminal event payload limit')
-        command = command_for(plan, adapter, executable or plan['requested']['provider'])
+        command = command_for(plan, adapter, executable or plan['requested']['provider'], compaction)
         # Claim once, before process creation. A crash cannot silently reuse a launch.
         observation = dict(v=1, run_id=run_id, state='CLAIMED', requested=plan['requested'],
                            confirmed={'model': None, 'effort': None}, usage=None, cost_usd=None,
@@ -109,8 +124,9 @@ class Launcher:
                            acceptance='UNVERIFIED', supervision='foreground child process',
                            usage_scope='last provider terminal event; not a billing total',
                            initial_evidence=initial_evidence, final_evidence=[], final_evidence_sequence=None,
-                           terminal_delivery='PENDING')
+                           terminal_delivery='PENDING', compaction=compaction)
         with self.controller.transaction():
+            require(compaction_fingerprint(compactor.policy()) == compaction['policy_fingerprint'], 'Compaction policy changed before launch claim')
             require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')
             run = self.controller.run(run_id)
             require(run['state'] == 'STARTING', 'Only a reserved STARTING run can be launched')
@@ -132,7 +148,8 @@ class Launcher:
             prompt = encoded({'assignment': {key: run[key] for key in ('id', 'work_id', 'task_id', 'role', 'target')},
                               'dependency_revisions': json.loads(run['dependencies']),
                               'acceptance_criteria': json.loads(run['criteria']),
-                              'final_evidence_paths': [item['path'] for item in initial_evidence], 'task': task})
+                              'final_evidence_paths': [item['path'] for item in initial_evidence],
+                              'compaction': compaction, 'task': task})
             prompt_path = directory / 'prompt.json'
             with prompt_path.open('x', encoding='utf-8') as output:
                 output.write(prompt)
@@ -161,6 +178,9 @@ class Launcher:
             while selector.get_map() or process.poll() is None:
                 run = self.controller.run(run_id)
                 now = self.controller.clock()
+                if compactor.blocked(run_id=run_id):
+                    observation['reason'] = 'compaction_checkpoint'
+                    break
                 if time.monotonic() - last_monitor_check >= 1:
                     pressure = monitor.status()
                     last_monitor_check = time.monotonic()

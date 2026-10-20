@@ -23,6 +23,10 @@ class Monitor:
         require(settings['provider'] in {'codex', 'external'}, 'Unsupported quota provider')
         require(type(settings['auto_checkpoint']) is bool, 'Invalid auto_checkpoint')
         validate_policy(settings['policy'])
+        compaction = self.checkpoints.meta('compaction_policy')
+        if compaction:
+            require(compaction['checkpoint_occupied_percent'] <= 100 - settings['policy']['thresholds']['context'][1],
+                    'Monitor context checkpoint would precede the compaction fallback; reconcile policies')
         number(settings['drain_seconds'], 'drain_seconds', settings['policy']['closure_seconds'])
         require(Path(settings['registry']).is_absolute(), 'Shared registry needs an explicit absolute path')
         git = settings['git']
@@ -60,8 +64,13 @@ class Monitor:
         return self.status()
 
     def status(self, ignore_checkpoint=False):
+        compaction_blocked = False
+        if self.controller.db.execute("SELECT 1 FROM sqlite_master WHERE name='compaction_sessions'").fetchone():
+            compaction_blocked = any(data['blocked'] and not data.get('retired', False) for data in
+                                    (json.loads(row[0]) for row in self.controller.db.execute('SELECT data FROM compaction_sessions')))
         if not self.binding:
-            return {'enabled': False, 'admission': True, 'stage': 'DISABLED', 'stop_active': False}
+            return dict(enabled=False, admission=not compaction_blocked, stage='CHECKPOINT' if compaction_blocked else 'DISABLED',
+                        stop_active=compaction_blocked, drain_seconds=0)
         try:
             registry = self.registry()
             try:
@@ -88,6 +97,8 @@ class Monitor:
         context_blocked = context['stage'] in {'CHECKPOINT', 'EMERGENCY'} or (not fresh and self.binding['policy']['context_required'])
         context_stop = context['stage'] in {'CHECKPOINT', 'EMERGENCY'} or (not fresh and self.binding['policy']['context_required'])
         pending = bool(self.checkpoints.meta('checkpoint_requested')) and not ignore_checkpoint
+        context_blocked = context_blocked or compaction_blocked
+        context_stop = context_stop or compaction_blocked
         quota_level = 3 if quota['stage'] == 'EMERGENCY' else 2 if not quota['admission'] else 1 if quota['stage'] == 'PREPARE' else 0
         level = max(quota_level, 2 if context_blocked or pending else 1 if context['stage'] == 'PREPARE' else 0,
                     3 if context['stage'] == 'EMERGENCY' else 0)

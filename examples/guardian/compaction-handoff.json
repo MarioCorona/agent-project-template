@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "role": "lld-auditor",
+  "run_id": "example-run-1",
+  "task": "Audit the exact assigned cancellation contract revision.",
+  "decisions": ["A fresh heartbeat does not establish verified progress."],
+  "governing_revisions": {"target": "illustrative-input-v1"},
+  "open_findings": ["Synthetic finding remains unresolved; inspect its governing clause."],
+  "evidence_refs": [],
+  "next_action": "Re-read the assigned clause and inspect actual evidence before completing the audit."
+}

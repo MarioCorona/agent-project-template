@@ -66,6 +66,8 @@ Declare final output reports with `launch --evidence <workspace-relative-path>`.
 
 The [quota/context monitor](docs/guardian-monitor.md) implements the [shared checkpoint design](docs/design/guardian-quota-checkpoint-proposal.md): account-wide observations, admission gates, a context hook, resumable state in both instruction entry points, and explicitly authorized commit/push preservation. It is opt-in per project; configure its shared registry and run the foreground watcher. The initializer installs no service, and context measurement needs a consuming-host adapter.
 
+Optional [context compaction](docs/guardian-compaction.md) requests 70% occupied context for the coordinator and 75% for specialists, with checkpoint at 80%. Its host protocol preserves handoffs, bounds attempts, and checks reclaimed space without resetting work budgets. Native settings remain requested until the host confirms the event and revalidates sources.
+
 ## Generated Project Layout
 
 At the project root:

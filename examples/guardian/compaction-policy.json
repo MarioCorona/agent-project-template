@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "occupied_percent": {
+    "coordinator": 70,
+    "hld-architect": 75,
+    "hld-auditor": 75,
+    "lld-architect": 75,
+    "lld-auditor": 75,
+    "implementer": 75,
+    "tester": 75,
+    "guardian": null
+  },
+  "checkpoint_occupied_percent": 80,
+  "max_compactions_per_session": 2,
+  "min_reclaimed_percent": 10
+}

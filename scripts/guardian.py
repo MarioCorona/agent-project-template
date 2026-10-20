@@ -14,6 +14,7 @@ from guardian.routing import RuntimeRouter, validate_policy
 from guardian.launcher import Launcher
 from guardian.monitor import Monitor
 from guardian.checkpoint import Checkpoints
+from guardian.compaction import Compaction
 
 
 def load(path):
@@ -84,6 +85,8 @@ def main():
     launch.add_argument('--run', required=True)
     launch.add_argument('--task', type=Path, required=True, help='UTF-8 task instructions, at most 16 KiB')
     launch.add_argument('--evidence', action='append', default=[], help='Expected workspace-relative output; repeat for up to eight final artifacts')
+    launch.add_argument('--context-window-tokens', type=int, help='Actual host-confirmed model context capacity; required for configured specialist compaction')
+    launch.add_argument('--compaction-handoff', help='Workspace-relative persisted handoff JSON for context compaction')
     observation = commands.add_parser('show-execution')
     observation.add_argument('--run', required=True)
     configure_monitor = commands.add_parser('configure-monitor')
@@ -111,6 +114,34 @@ def main():
     commands.add_parser('show-work')
     checkpoint = commands.add_parser('checkpoint')
     checkpoint.add_argument('--reason', default='explicit coordinator checkpoint')
+    compact_config = commands.add_parser('configure-compaction')
+    compact_source = compact_config.add_mutually_exclusive_group(required=True)
+    compact_source.add_argument('--input', type=Path)
+    compact_source.add_argument('--from-project', action='store_true')
+    compact_plan = commands.add_parser('plan-compaction')
+    compact_plan.add_argument('--role', required=True)
+    compact_plan.add_argument('--provider', choices=('codex', 'claude'), required=True)
+    compact_plan.add_argument('--context-window-tokens', type=int)
+    compact_request = commands.add_parser('request-compaction')
+    compact_request.add_argument('--context-session', required=True)
+    compact_request.add_argument('--role', required=True)
+    compact_request.add_argument('--run')
+    compact_request.add_argument('--sequence', type=int, required=True)
+    compact_request.add_argument('--used-tokens', type=int, required=True)
+    compact_request.add_argument('--context-window-tokens', type=int, required=True)
+    compact_request.add_argument('--safe-point', action='store_true')
+    compact_request.add_argument('--handoff')
+    compact_confirm = commands.add_parser('confirm-compaction')
+    compact_confirm.add_argument('--context-session', required=True)
+    compact_confirm.add_argument('--request', required=True)
+    compact_confirm.add_argument('--sequence', type=int, required=True)
+    compact_confirm.add_argument('--used-tokens', type=int, required=True)
+    compact_confirm.add_argument('--revalidated', action='store_true')
+    compact_inspect = commands.add_parser('inspect-compaction')
+    compact_inspect.add_argument('--context-session', required=True)
+    compact_retire = commands.add_parser('retire-compaction')
+    compact_retire.add_argument('--context-session', required=True)
+    compact_retire.add_argument('--reconciled', action='store_true', required=True)
     args = parser.parse_args()
     controller = None
     try:
@@ -159,9 +190,29 @@ def main():
         elif args.command == 'launch':
             if args.task.stat().st_size > 16 * 1024:
                 raise ValueError('Task exceeds 16 KiB')
-            result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence)
+            result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence,
+                context_window_tokens=args.context_window_tokens, compaction_handoff=args.compaction_handoff)
         elif args.command == 'show-execution':
             result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
+        elif args.command == 'configure-compaction':
+            if args.from_project:
+                from initialize_project import read_configuration
+                answers, _ = read_configuration(root)
+                compaction_policy = answers.get('guardian_compaction')
+            else:
+                compaction_policy = load(args.input)
+            result = Compaction(controller).configure(compaction_policy)
+        elif args.command == 'plan-compaction':
+            result = Compaction(controller).native_plan(args.role, args.provider, args.context_window_tokens)
+        elif args.command == 'request-compaction':
+            result = Compaction(controller).request(args.context_session, args.role, args.run, args.sequence,
+                args.used_tokens, args.context_window_tokens, args.safe_point, args.handoff)
+        elif args.command == 'confirm-compaction':
+            result = Compaction(controller).confirm(args.context_session, args.request, args.sequence, args.used_tokens, args.revalidated)
+        elif args.command == 'inspect-compaction':
+            result = Compaction(controller).inspect(args.context_session)
+        elif args.command == 'retire-compaction':
+            result = Compaction(controller).retire(args.context_session, args.reconciled)
         elif args.command == 'configure-monitor':
             settings = load(args.input)
             if args.from_project:

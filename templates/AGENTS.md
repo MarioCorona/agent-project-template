@@ -37,3 +37,8 @@
 - When monitoring is enabled, keep the coordinator's structured recovery record current at meaningful assignment and handoff boundaries. Include unfinished work, validation status, authorized output paths, and the next concrete action. Do not generate model turns just to report status.
 - Honor shared quota and local context admission gates. Other projects may consume the same account allowance; never infer available quota from this project's token count.
 - On a checkpoint request, stop starting model work and preserve known state. The external runner maintains matching managed recovery summaries in both `AGENTS.md` and `CLAUDE.md`, preserving all other instructions. It commits and pushes only within the explicitly configured project authority.
+
+## Context Preservation
+
+- When `guardian_compaction` is enabled, preserve decisions, exact governing revisions, unresolved findings, evidence references, and the next action before compacting at a safe boundary. Reread governing sources afterward; summaries do not establish approval or reset attempts.
+- The initial occupied-context thresholds are 70% for the coordinator, 75% for specialists, and checkpoint at 80%; guardians use fresh bounded contexts per incident. Honor the saved policy and quota gates. Native settings require host confirmation; ineffective compaction or exhausted allowance requires checkpoint.
