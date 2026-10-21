@@ -65,6 +65,8 @@ class CodexAppServer:
         self.started_compactions = set()
         self.completed_turns = set()
         self.events = deque()
+        self.diagnostic_fork = False
+        self.diagnostic_compact_requested = False
 
     def connect(self):
         require(self.process is None and not self.closed, 'App Server cannot be restarted on the same client')
@@ -204,7 +206,7 @@ class CodexAppServer:
             self.events.append({'method': method, 'thread_id': self.thread_id, 'turn_id': self.turn_id})
 
     def start_thread(self, instructions, requested, compaction=None):
-        require(self.ready and self.thread_id is None, 'Initialize once before starting one fresh thread')
+        require(self.ready and self.thread_id is None and not self.diagnostic_fork, 'Initialize once before starting one fresh thread')
         require(isinstance(instructions, str) and 0 < len(instructions.encode()) <= 32768, 'Invalid host instructions')
         config = {}
         if requested.get('effort') is not None:
@@ -245,6 +247,41 @@ class CodexAppServer:
             self.turn_status = 'inProgress'
         return native_id
 
+    def fork_for_compaction_test(self, source_thread, source_turn, model, effort):
+        """Create one read-only diagnostic branch; it can never start a work turn."""
+        require(self.ready and self.thread_id is None and not self.diagnostic_fork, 'Diagnostic fork requires a fresh connection')
+        identifier(source_thread); identifier(source_turn)
+        text(model, 'source model'); text(effort, 'source effort')
+        self.turn_requested = True
+        self.diagnostic_fork = True
+        result = self._request('thread/fork', dict(threadId=source_thread, lastTurnId=source_turn,
+            excludeTurns=True, cwd=str(self.cwd), sandbox='read-only', approvalPolicy='never',
+            model=model, config={'model_reasoning_effort': effort}))
+        require(isinstance(result.get('thread'), dict), 'Invalid diagnostic fork response')
+        self.thread_id = identifier(result['thread'].get('id'))
+        require(self.thread_id != source_thread, 'Diagnostic fork must not mutate the source thread')
+        require(result.get('approvalPolicy') == 'never' and isinstance(result.get('sandbox'), dict) and
+                result['sandbox'].get('type') == 'readOnly', 'Diagnostic fork requires native read-only policy')
+        require(result.get('cwd') == str(self.cwd), 'Diagnostic fork workspace changed')
+        require(result.get('model') == model and result.get('reasoningEffort') == effort, 'Diagnostic fork runtime changed')
+        self.confirmed = {'model': model, 'effort': effort}
+        return self.thread_id
+
+    def test_native_compaction_once(self):
+        """Diagnostic operation only; no occupancy or semantic continuation claim."""
+        require(self.diagnostic_fork and self.thread_id and not self.diagnostic_compact_requested,
+                'Only one compaction request is allowed on an isolated diagnostic fork')
+        self.diagnostic_compact_requested = True
+        self.new_turn = True
+        self.turn_status = 'inProgress'
+        deadline = time.monotonic() + self.timeout
+        self._request('thread/compact/start', {'threadId': self.thread_id})
+        while (not self.compactions or self.turn_status == 'inProgress') and time.monotonic() < deadline:
+            self.poll(min(0.1, max(0, deadline - time.monotonic())))
+        require(len(self.compactions) == 1 and self.turn_status == 'completed', 'Diagnostic compaction was not confirmed before deadline')
+        return dict(native_event_confirmed=True, occupied_context_verified=False,
+                    reclaimed_space_verified=False, semantic_revalidation=False, next_action='CHECKPOINT')
+
     def poll(self, timeout=0.1):
         require(self.ready and not self.unusable, 'App Server is not usable')
         require(type(timeout) in (int, float) and 0 <= timeout <= 120, 'Invalid native poll deadline')
@@ -275,6 +312,7 @@ class CodexAppServer:
     def compact(self, compactor, session, role, run_id, sequence, used_tokens, capacity, handoff,
                 safe_point, measure_after, revalidate):
         """Explicit trusted-host operation; callbacks supply actual context and semantic checks."""
+        require(not self.diagnostic_fork, 'Diagnostic forks cannot enter the production continuation policy')
         require(run_id == self.run_id and Path(compactor.controller.workspace) == Path(self.cwd).resolve(), 'Compaction must preserve the bound run and workspace')
         require(self.turn_status in {'completed', 'interrupted'}, 'Compaction requires an idle native turn')
         require(callable(measure_after) and callable(revalidate), 'Compaction requires host measurement and revalidation callbacks')

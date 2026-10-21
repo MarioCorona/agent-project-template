@@ -59,6 +59,14 @@ for raw in sys.stdin:
             send({'id':message['id'], 'error':{'code':-1, 'message':'private credential detail'}})
         else:
             response(message, {'rateLimits':{'primary':{'windowDurationMins':10080, 'usedPercent':20, 'resetsAt':int(time.time())+604800}}})
+    elif method == 'thread/fork':
+        params = message['params']
+        assert params['sandbox']=='read-only' and params['excludeTurns'] is True
+        assert params['lastTurnId'] and params['approvalPolicy']=='never'
+        THREAD = 'thread-diagnostic'
+        response(message, {'thread':{'id':THREAD}, 'cwd':str(Path.cwd()), 'approvalPolicy':'never',
+                           'sandbox':{'type':'workspaceWrite' if MODE=='unsafe-fork' else 'readOnly'},
+                           'model':params['model'], 'reasoningEffort':params['config']['model_reasoning_effort']})
     elif method == 'thread/start':
         params = message['params']
         assert params['approvalPolicy']=='never' and params['sandbox']=='workspace-write'
@@ -382,6 +390,19 @@ class CodexHostTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 usage_sample(value)
 
+    def test_observed_postcompact_total_is_not_rewritten_as_billing_or_occupancy(self):
+        # The live 0.163.0 diagnostic reported this shape after native compaction.
+        value = dict(last=dict(inputTokens=0, outputTokens=0, cachedInputTokens=0,
+                               reasoningOutputTokens=0, totalTokens=8603),
+                     total=dict(inputTokens=179786, outputTokens=1555, cachedInputTokens=160000,
+                                reasoningOutputTokens=63, totalTokens=181341), modelContextWindow=475000)
+        sample = usage_sample(value)
+        self.assertEqual(sample['last']['totalTokens'], 8603)
+        self.assertEqual(sample['last']['inputTokens'], 0)
+        self.assertEqual(sample['total']['totalTokens'], 181341)
+        self.assertIsNone(sample['occupied_tokens'])
+        self.assertFalse(sample['occupancy_confirmed'])
+
     def test_native_policy_mismatch_prevents_a_model_turn(self):
         client = self.client('unsafe-policy')
         with self.assertRaisesRegex(ValueError, 'sandbox/approval'):
@@ -555,6 +576,75 @@ class CodexHostTests(unittest.TestCase):
         self.assertFalse(before['account_present'])
         self.assertNotIn('turn/start', [m.get('method') for m in self.requests()])
         self.assertTrue((target / '.agent-runtime/guardian/host-trial-attempt.json').is_file())
+
+    def test_diagnostic_fork_compacts_once_without_a_work_turn_or_continuation(self):
+        client = self.client()
+        client.fork_for_compaction_test('source-thread', 'source-turn', 'reported-model', 'medium')
+        result = client.test_native_compaction_once()
+        self.assertTrue(result['native_event_confirmed'])
+        self.assertFalse(result['reclaimed_space_verified'])
+        self.assertFalse(result['semantic_revalidation'])
+        self.assertEqual(result['next_action'], 'CHECKPOINT')
+        with self.assertRaises(ValueError):
+            client.start_turn('Unapproved follow-up')
+        with self.assertRaises(ValueError):
+            client.start_thread('Unapproved replacement', {})
+        with self.assertRaises(ValueError):
+            client.test_native_compaction_once()
+        methods = [m.get('method') for m in self.requests()]
+        self.assertNotIn('turn/start', methods)
+        self.assertEqual(methods.count('thread/compact/start'), 1)
+
+    def test_diagnostic_fork_refuses_write_access_and_unconfirmed_compaction(self):
+        client = self.client('unsafe-fork')
+        with self.assertRaisesRegex(ValueError, 'read-only policy'):
+            client.fork_for_compaction_test('source-thread', 'source-turn', 'reported-model', 'medium')
+        second = self.client('compact-ack-only', timeout=0.1)
+        second.fork_for_compaction_test('source-thread', 'source-turn', 'reported-model', 'medium')
+        with self.assertRaisesRegex(ValueError, 'not confirmed'):
+            second.test_native_compaction_once()
+        with self.assertRaises(ValueError):
+            second.test_native_compaction_once()
+
+    def test_compaction_harness_preserves_accepted_source_and_counts_new_operation(self):
+        from scripts.validate_codex_host import prepare, run_live
+        from scripts.validate_codex_compaction import validate
+        source = self.root / 'source-trial'
+        target = self.root / 'compact-trial'
+        prepare(source, 3)
+        fake = Path(self.fake('success'))
+        fake.write_text(fake.read_text().replace("Path('docs/report.md')", "Path('docs/audits/HOST-SMOKE.md')"))
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        with patch.dict(os.environ, env):
+            completed = run_live(source)
+            manifest = json.loads((source / 'HOST_TRIAL.json').read_text())
+            native_controller = Controller(source / '.agent-runtime/guardian/state.sqlite', source)
+            try:
+                native_controller.confirm_progress(manifest['assignment']['run_id'],
+                    completed['execution']['final_evidence_sequence'], 'verified-source', 'coordinator')
+                native_controller.accept_completion(manifest['assignment']['run_id'],
+                    'coordinator', manifest['assignment']['acceptance_criteria'])
+                before = native_controller.inspect()['work_items']
+                result = validate(source, target, 3)
+                self.assertEqual(result['status'], 'COMPLETED', result)
+                self.assertEqual(result['next_action'], 'CHECKPOINT')
+                self.assertTrue(result['handoff_unchanged'])
+                self.assertTrue(result['source_files_unchanged'])
+                self.assertEqual(native_controller.inspect()['work_items'], before)
+                self.assertEqual(native_controller.run(manifest['assignment']['run_id'])['accepted'], 1)
+                count = len(self.requests())
+                with self.assertRaises(ValueError):
+                    validate(source, target, 3)
+                self.assertEqual(len(self.requests()), count)
+            finally:
+                native_controller.close()
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('turn/start'), 1)  # Source smoke only.
+        self.assertEqual(methods.count('thread/compact/start'), 1)
+        counters = json.loads((target / 'COUNTERS.json').read_text())
+        self.assertEqual(counters[0]['launches'], 1)
+        self.assertEqual(counters[0]['recoveries'], 1)
+        self.assertEqual(counters[0]['guardian_calls'], 0)
 
 
 if __name__ == '__main__':

@@ -106,3 +106,5 @@ The testing guide is generated at `docs/testing/README.md`. Projects using `CLAU
 Create individual LLDs, ADRs, and audit reports when needed. Example filenames are not real project records. See the [documentation rules](rules/documentation.md) for naming and traceability.
 
 The [Codex host preflight](docs/codex-host-preflight.md) checks native authentication/quota without creating threads or model turns. An isolated trial can be prepared without models; live execution requires explicit opt-in and a separately authorized usage bound.
+
+An [isolated native compaction trial](docs/codex-compaction-live-validation.md) completed successfully without a new work turn. It preserved the source fixture and durable handoff; verified context recovery and semantic continuation remain pending.

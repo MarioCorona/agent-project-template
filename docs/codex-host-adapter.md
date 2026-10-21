@@ -2,7 +2,7 @@
 
 The optional App Server transport runs a counted Codex assignment through the existing guardian launcher. It records native thread/turn identity, resolved runtime settings, scoped token accounting, and observed compaction events. It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport and Claude launcher are unchanged.
 
-This increment was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Automated tests use fake servers. A subsequent [authenticated smoke validation](codex-host-live-validation.md) verified one real invocation and independently accepted report; live compaction and occupied-context measurement remain unverified.
+This increment was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Automated tests use fake servers. A subsequent [authenticated smoke validation](codex-host-live-validation.md) verified one real invocation and independently accepted report; One [live compaction diagnostic](codex-compaction-live-validation.md) also verified a native item lifecycle on an isolated read-only fork; occupied-context measurement and semantic continuation remain unverified.
 
 ## Launch
 
@@ -66,3 +66,7 @@ Fake-server coverage exercises initialization without turns, native IDs and sett
 Reliable automatic occupied-context measurement, a CLI semantic-revalidation handshake, validation beyond the single authenticated smoke invocation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.
 
 See the [read-only preflight and bounded trial guide](codex-host-preflight.md) for the authenticated account check, isolated fixture preparation, and explicit live opt-in. Account-read success does not establish model execution or occupied-context metering.
+
+An [isolated native compaction diagnostic](codex-compaction-trial.md) can fork the completed smoke history and issue one bounded compaction request without another work turn. It cannot bypass production context/revalidation gates or authorize continuation.
+
+A live post-compaction usage snapshot reported positive `last.totalTokens` with zero input/output counters and unchanged cumulative totals. The adapter preserves that shape without treating it as incremental billing or confirmed context occupancy.
