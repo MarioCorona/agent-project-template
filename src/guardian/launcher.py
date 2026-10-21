@@ -8,6 +8,7 @@ import selectors
 import signal
 import sqlite3
 import subprocess
+import sys
 import time
 import tomllib
 
@@ -30,15 +31,20 @@ def token_usage(value):
     return result or None
 
 
-def command_for(plan, adapter, executable, compaction=None):
-    """Build argument arrays; never enable permission bypass or implicit fallback."""
-    requested = plan['requested']
+def preservation_instructions(compaction):
     preservation = ''
     if compaction and compaction.get('preserved_handoff'):
         preservation = ('\nMaintain the assigned compaction handoff at ' + json.dumps(compaction['preserved_handoff']['handoff_ref']['path']) +
                         ' at safe task boundaries. Preserve decisions, exact governing revisions, open findings, evidence references, and the next action. '
                         'After compaction re-read and verify these sources. A summary is not audit evidence or approval. '
                         'Do not compact repeatedly without usable context recovery; preserve a checkpoint instead.\n')
+    return preservation
+
+
+def command_for(plan, adapter, executable, compaction=None):
+    """Build argument arrays; never enable permission bypass or implicit fallback."""
+    requested = plan['requested']
+    preservation = preservation_instructions(compaction)
     if requested['provider'] == 'codex':
         instructions = tomllib.loads(adapter['content'])['developer_instructions'] + preservation
         command = [executable, 'exec', '--json', '--sandbox', 'workspace-write',
@@ -88,7 +94,8 @@ class Launcher:
                 event.update(activity_id='final-artifacts', evidence_refs=evidence)
             return self.controller.ingest(event, 'runner', fresh=True)
 
-    def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None):
+    def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None, transport='exec'):
+        require(transport in {'exec', 'app-server'}, 'Unknown launcher transport')
         monitor = Monitor(self.controller)
         if not monitor.status()['admission']:
             monitor.checkpoint_if_safe()
@@ -97,6 +104,7 @@ class Launcher:
         require(isinstance(task, str) and 0 < len(task.encode()) <= 16 * 1024, 'Task must contain 1..16384 bytes')
         plan = self.router.get_plan(run_id)
         monitor.admit(plan['requested']['provider'])
+        require(transport != 'app-server' or plan['requested']['provider'] == 'codex', 'App Server transport supports only Codex')
         adapter = self.router.render_adapter(run_id, self.repository)
         compactor = Compaction(self.controller)
         compaction = compactor.native_plan(plan['role'], plan['requested']['provider'], context_window_tokens)
@@ -117,6 +125,8 @@ class Launcher:
                      activity_id='final-artifacts', evidence_refs=[dict(item, sha256='0' * 64) for item in initial_evidence])
         require(len(encoded(probe).encode()) <= 2048, 'Final evidence exceeds terminal event payload limit')
         command = command_for(plan, adapter, executable or plan['requested']['provider'], compaction)
+        if transport == 'app-server':
+            command = [sys.executable, str(self.repository / 'scripts/codex_host.py'), '--executable', executable or 'codex']
         # Claim once, before process creation. A crash cannot silently reuse a launch.
         observation = dict(v=1, run_id=run_id, state='CLAIMED', requested=plan['requested'],
                            confirmed={'model': None, 'effort': None}, usage=None, cost_usd=None,
@@ -124,7 +134,7 @@ class Launcher:
                            acceptance='UNVERIFIED', supervision='foreground child process',
                            usage_scope='last provider terminal event; not a billing total',
                            initial_evidence=initial_evidence, final_evidence=[], final_evidence_sequence=None,
-                           terminal_delivery='PENDING', compaction=compaction)
+                           terminal_delivery='PENDING', compaction=compaction, transport=transport)
         with self.controller.transaction():
             require(compaction_fingerprint(compactor.policy()) == compaction['policy_fingerprint'], 'Compaction policy changed before launch claim')
             require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')
@@ -145,11 +155,16 @@ class Launcher:
             directory /= hashlib.sha256(run_id.encode()).hexdigest()
             directory.mkdir(mode=0o700)  # Existing output is never overwritten.
             observation['output_directory'] = str(directory.relative_to(self.controller.workspace))
-            prompt = encoded({'assignment': {key: run[key] for key in ('id', 'work_id', 'task_id', 'role', 'target')},
+            prompt_data = {'assignment': {key: run[key] for key in ('id', 'work_id', 'task_id', 'role', 'target')},
                               'dependency_revisions': json.loads(run['dependencies']),
                               'acceptance_criteria': json.loads(run['criteria']),
                               'final_evidence_paths': [item['path'] for item in initial_evidence],
-                              'compaction': compaction, 'task': task})
+                              'compaction': compaction, 'task': task}
+            if transport == 'app-server':
+                prompt_data['host_settings'] = dict(requested=plan['requested'], workspace=str(self.controller.workspace),
+                    database=next(row['file'] for row in self.db.execute('PRAGMA database_list') if row['name'] == 'main'),
+                    instructions=tomllib.loads(adapter['content'])['developer_instructions'] + preservation_instructions(compaction))
+            prompt = encoded(prompt_data)
             prompt_path = directory / 'prompt.json'
             with prompt_path.open('x', encoding='utf-8') as output:
                 output.write(prompt)
@@ -227,6 +242,14 @@ class Launcher:
                                 continue  # Diagnostics are retained but do not count as results.
                             if not isinstance(event, dict):
                                 continue
+                            if transport == 'app-server' and event.get('type') == 'guardian.host':
+                                host = event.get('host')
+                                require(isinstance(host, dict) and host.get('run_id') == run_id, 'Host observation must match its assignment')
+                                observation['host'] = host
+                                observation['confirmed'] = host['confirmed']
+                            if transport == 'app-server' and event.get('type') == 'guardian.checkpoint':
+                                observation['reason'] = 'app_server_checkpoint'
+                                monitor.checkpoints.set_meta('checkpoint_requested', {'stage': 'CHECKPOINT', 'reason': 'app_server_checkpoint', 'run_id': run_id})
                             if plan['requested']['provider'] == 'codex':
                                 if event.get('type') == 'turn.completed':
                                     success = True
@@ -260,6 +283,12 @@ class Launcher:
         finally:
             # Only the process group created by this invocation is a cancellation target.
             if process is not None:
+                if transport == 'app-server' and process.poll() is None:
+                    try:
+                        os.kill(process.pid, signal.SIGUSR1)
+                        process.wait(timeout=0.5)
+                    except (ProcessLookupError, subprocess.TimeoutExpired):
+                        pass
                 try:
                     os.killpg(process.pid, signal.SIGTERM)
                 except ProcessLookupError:
@@ -278,6 +307,11 @@ class Launcher:
                 for stream in (process.stdout, process.stderr):
                     if stream and not stream.closed:
                         stream.close()
+            if transport == 'app-server':
+                host = monitor.checkpoints.meta('native_host:' + run_id)
+                if host:
+                    observation['host'] = host
+                    observation['confirmed'] = host['confirmed']
             selector.close()
             for output in files:
                 output.close()

@@ -108,3 +108,5 @@ The [lifecycle integration test](guardian-lifecycle-validation.md) also connects
 ## Optional Compaction
 
 The [compaction protocol](guardian-compaction.md) can request earlier recovery at 70% occupied context for the coordinator and 75% for specialists. The existing 20%-remaining checkpoint stays at 80% occupied. Any blocked compaction session also gates admission; retire it only after reconciling incomplete work and meeting its role-specific continuation requirements. Host measurements and semantic revalidation remain required. Automatic file/Git preservation still requires this monitor binding; configuration alone starts no watcher.
+
+The [Codex App Server adapter](codex-host-adapter.md) can request a project checkpoint on native transport failure or unvalidated compaction. It uses the same writer-safe saving path. Its accounting events do not automatically feed the context hook.

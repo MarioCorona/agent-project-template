@@ -83,6 +83,7 @@ def main():
     packet.add_argument('--work', required=True)
     launch = commands.add_parser('launch')
     launch.add_argument('--run', required=True)
+    launch.add_argument('--transport', choices=('exec', 'app-server'), default='exec', help='Opt-in native Codex App Server transport; both modes can invoke paid models')
     launch.add_argument('--task', type=Path, required=True, help='UTF-8 task instructions, at most 16 KiB')
     launch.add_argument('--evidence', action='append', default=[], help='Expected workspace-relative output; repeat for up to eight final artifacts')
     launch.add_argument('--context-window-tokens', type=int, help='Actual host-confirmed model context capacity; required for configured specialist compaction')
@@ -191,7 +192,7 @@ def main():
             if args.task.stat().st_size > 16 * 1024:
                 raise ValueError('Task exceeds 16 KiB')
             result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence,
-                context_window_tokens=args.context_window_tokens, compaction_handoff=args.compaction_handoff)
+                context_window_tokens=args.context_window_tokens, compaction_handoff=args.compaction_handoff, transport=args.transport)
         elif args.command == 'show-execution':
             result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
         elif args.command == 'configure-compaction':

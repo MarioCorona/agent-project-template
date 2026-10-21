@@ -69,8 +69,9 @@ class Monitor:
             compaction_blocked = any(data['blocked'] and not data.get('retired', False) for data in
                                     (json.loads(row[0]) for row in self.controller.db.execute('SELECT data FROM compaction_sessions')))
         if not self.binding:
-            return dict(enabled=False, admission=not compaction_blocked, stage='CHECKPOINT' if compaction_blocked else 'DISABLED',
-                        stop_active=compaction_blocked, drain_seconds=0)
+            blocked = compaction_blocked or (bool(self.checkpoints.meta('checkpoint_requested')) and not ignore_checkpoint)
+            return dict(enabled=False, admission=not blocked, stage='CHECKPOINT' if blocked else 'DISABLED',
+                        stop_active=blocked, drain_seconds=0)
         try:
             registry = self.registry()
             try:

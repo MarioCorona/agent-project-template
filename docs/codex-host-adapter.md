@@ -1,0 +1,66 @@
+# Codex App Server Host Adapter
+
+The optional App Server transport runs a counted Codex assignment through the existing guardian launcher. It records native thread/turn identity, resolved runtime settings, scoped token accounting, and observed compaction events. It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport and Claude launcher are unchanged.
+
+This increment was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Protocol availability is distinct from authenticated execution: all new tests use fake servers; no real model turn, compaction, or account read was performed.
+
+## Launch
+
+Use an explicitly initialized consuming-project ledger, authorized runtime policy, reserved run, and project instructions as described in the [launcher guide](guardian-launcher.md). Then select the new transport explicitly:
+
+```sh
+python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project launch \
+  --transport app-server \
+  --run RESERVED_RUN_ID \
+  --task /path/to/task.txt \
+  --evidence docs/report.md
+```
+
+This command can invoke a paid model. Selecting the transport does not grant an additional launch, change the selected provider/model, or authorize delegation. It supports Codex only. It does not attach to an existing chat, this coordinating conversation, or a shared daemon.
+
+When `guardian_compaction` is enabled, also supply the actual host-confirmed capacity through `--context-window-tokens` and the saved workspace-relative JSON handoff through `--compaction-handoff`. See the [compaction guide](guardian-compaction.md). Unknown capacity is not invented; a later conflicting native capacity requests checkpoint.
+
+The bridge runs `codex app-server --stdio` in the launcher's owned process group. Initialization starts no model turn. The client starts one fresh thread and one explicit model turn, supplies role instructions, requests workspace-write sandboxing and approval policy `never`, and checks the returned workspace, sandbox/approval policy, and explicit runtime choices before submitting work. Unsupported protocol requests, unexpected approval/tool/authentication requests, or runtime rerouting stop the operation rather than silently selecting a fallback.
+
+The locally generated 0.163.0 schema distinguishes `sandbox: "workspace-write"` in the request from the returned sandbox policy's `type: "workspaceWrite"`. The adapter follows these version-specific wire values rather than assuming that request and response spellings match.
+
+## Observations and Recovery
+
+`show-execution --run RESERVED_RUN_ID` retains a bounded `host` summary with:
+
+- The counted run ID, native thread ID, native turn ID, and terminal status.
+- Native resolved model/effort values when returned. These establish thread configuration, not model entitlement or a benchmark of actual reasoning.
+- Separate `last` and cumulative `total` accounting counters and nullable native model capacity.
+- The number of distinct observed compaction item lifecycles and a separate semantic-revalidation flag.
+
+The runtime metadata key `native_host:<run-id>` preserves the latest summary, including an interruption acknowledgment received during process cleanup. Runtime state remains private and excluded from checkpoint commits. Operational summaries are recorded rather than a complete native conversation transcript; declare final artifact paths for reviewable task output. Completion and token use do not confirm progress or accept the handoff automatically.
+
+A native request acknowledgment does not establish completion. Interruption requires a terminal turn event. Native compaction requires its observed item start/completion lifecycle and a completed compaction turn. Duplicate terminal events cannot reopen a turn; events for other threads/turns are ignored. Native errors, malformed output, missing confirmations, disconnection, or capacity mismatch request a project checkpoint without automatic reconnect/retry.
+
+The parent keeps its existing independent heartbeat and deadlines while native output is silent. Before final process-group cleanup it gives the bridge a bounded opportunity to request `turn/interrupt` for its exact owned thread/turn. Confirmation is retained when available; cleanup still stops the owned group when confirmation is unavailable. This is not a guarantee of remote-provider cancellation or termination of unrelated/background processes outside that group.
+
+The client bounds each request, writes, JSON lines (64 KiB), total received output (4 MiB), and pending operational events (128). The parent retains its own output/runtime limits. A transport timeout or malformed stream never creates another execution claim or replenishes an allowance.
+
+A checkpoint request closes project admission even without an account binding. Automatic recovery documents and authorized Git preservation still require the [monitor binding](guardian-monitor.md), `auto_checkpoint`, and a current `save-work` record. Saving waits for supervised writers to stop. Without that binding, the coordinator must explicitly preserve the checkpoint. After reconciliation, use the normal project/context/quota resume commands; old assignments remain consumed.
+
+## Context Measurement and Compaction
+
+The stable protocol inspected here exposes accounting counters and model capacity, but does not establish those counters as a current occupied-context measurement. Consequently `host.usage.occupied_tokens` remains null and `occupancy_confirmed` remains false. Cumulative usage may exceed the context window. The adapter does not divide either accounting total by capacity, emit a guessed context observation, or clear a context gate on that basis. Required context telemetry must still come from a reliable consuming-host integration.
+
+The CLI bridge can observe provider automatic compaction requested by existing native settings. It has no semantic reread acknowledgment channel, so observing such compaction requests checkpoint rather than claiming safe continuation. The top-level `compaction.confirmed` remains unknown. Native event confirmation and semantic revalidation are distinct facts.
+
+For a cooperating in-process host, `CodexAppServer.compact(...)` provides an explicit operation integrated with `Compaction.request/confirm`. It requires an idle native turn, an asserted safe boundary, the matching run/workspace, a durable handoff, actual pre/post context measurements, and trusted semantic revalidation. The method invokes the native compaction operation only after the controller grants `COMPACT`. Native lifecycle confirmation alone cannot replace the supplied measurement and revalidation callbacks. Native failure or unavailable host callbacks latch checkpoint while preserving the consumed attempt. Quota gates, the two-request allowance, source hashes, and the 80%-occupied fallback continue to apply.
+
+This library is a trusted host primitive; it does not reserve or claim a run itself. The public launcher bridge is the counted execution path. A custom host must integrate its own ownership/claim management before model operations and must not use a new client to bypass work budgets. The CLI bridge deliberately starts no extra model turns to perform rereading or diagnosis.
+
+## Validation and Remaining Work
+
+```sh
+python3 -m unittest discover -s test -p test_guardian_codex_host.py -v
+python3 -m unittest discover -s test -q
+python3 scripts/validate_adapters.py
+```
+
+Fake-server coverage exercises initialization without turns, native IDs and settings, public CLI launch, final evidence, accounting/context separation, malformed and oversized messages, output limits, request deadlines, duplicate/foreign events, permission refusal, rerouting, confirmed interruption, native compaction plus host revalidation, callback failures, and checkpoint preservation after writers stop. The existing [simulated lifecycle](guardian-lifecycle-validation.md) separately covers verified Git push and continuation.
+
+Reliable automatic occupied-context measurement, a CLI semantic-revalidation handshake, authenticated live validation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.

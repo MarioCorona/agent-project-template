@@ -1,6 +1,6 @@
 # Guardian Launcher
 
-The foreground POSIX launcher executes an explicitly reserved runtime plan in a fresh Codex CLI or Claude Code process. It applies the requested profile, emits host liveness observations without extra model turns, and stops its child process group when a run or verified-progress deadline expires. It uses Python 3.11+ standard-library modules.
+The default `exec` transport of the foreground POSIX launcher executes an explicitly reserved runtime plan in a fresh Codex CLI or Claude Code process. It applies the requested profile, emits host liveness observations without extra model turns, and stops its child process group when a run or verified-progress deadline expires. It uses Python 3.11+ standard-library modules.
 
 ## Before Execution
 
@@ -65,3 +65,7 @@ The final observation and captured hashes are retained locally before terminal d
 `Controller.inspect()` continues to describe the controller's checkpoint interface and unknown aggregate metering. `show-execution` describes the attached foreground process observation. It does not make every registered run continuously supervised. Guardian diagnosis and recovery remain explicit coordinator actions within reserved allowances.
 
 Run `python3 -m unittest discover -s test -v`. Launcher tests execute fake local CLIs to exercise argument selection, persisted claims, provider failures, permission denials, unknown metering, heartbeat without progress, process deadlines, output bounds, final artifact collection, terminal delivery failure, and explicit confirmation/acceptance across CLI processes. They do not invoke real models. Local CLI help and official references were inspected. One [authenticated Codex smoke test](guardian-live-validation.md) completed successfully on 2026-10-18 before final evidence collection was implemented. The final evidence integration has fake-process coverage only; Claude Code execution, native named-agent discovery, and live timeout cancellation remain unverified.
+
+## Optional App Server Transport
+
+For counted Codex tasks, `launch --transport app-server` selects the [native host adapter](codex-host-adapter.md). It retains the same claims, supervision, and evidence checks. The adapter has fake-server validation and requests checkpoint on unconfirmed native recovery; it does not meter this conversation or establish real model access. Default execution remains `--transport exec`.
