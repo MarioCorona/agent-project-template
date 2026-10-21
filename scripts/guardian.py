@@ -15,6 +15,7 @@ from guardian.launcher import Launcher
 from guardian.monitor import Monitor
 from guardian.checkpoint import Checkpoints
 from guardian.compaction import Compaction
+from guardian.preflight import probe_codex_host
 
 
 def load(path):
@@ -65,6 +66,8 @@ def main():
     accept.add_argument('--verifier', required=True)
     accept.add_argument('--criterion', action='append', required=True)
     commands.add_parser('inspect')
+    probe = commands.add_parser('probe-codex-host')
+    probe.add_argument('--timeout', type=int, default=20, help='Total read-only protocol deadline in seconds; starts no model turn')
     routing = commands.add_parser('configure-routing')
     routing_source = routing.add_mutually_exclusive_group(required=True)
     routing_source.add_argument('--input', type=Path)
@@ -149,6 +152,10 @@ def main():
         root = args.workspace.resolve(strict=True)
         if not root.is_dir():
             raise ValueError('Workspace must be a directory')
+        if args.command == 'probe-codex-host':
+            result = probe_codex_host(root, timeout=args.timeout)
+            print(json.dumps(result, indent=2))
+            return 0 if result['status'] == 'OBSERVED' else 1
         database = root / '.agent-runtime/guardian/state.sqlite'
         for path in (root / '.agent-runtime', database.parent, database):
             if path.is_symlink():

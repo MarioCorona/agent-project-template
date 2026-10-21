@@ -18,10 +18,11 @@ from src.guardian.codex_host import CodexAppServer, usage_sample
 from src.guardian.launcher import Launcher
 from src.guardian.monitor import Monitor
 from src.guardian.routing import RuntimeRouter
+from src.guardian.preflight import probe_codex_host
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SERVER = '''import json, sys
+SERVER = '''import json, sys, time
 from pathlib import Path
 MODE = __MODE__
 TRACE = Path(__TRACE__)
@@ -51,6 +52,13 @@ for raw in sys.stdin:
         response(message, {'userAgent': 'synthetic-host'})
     elif method == 'initialized':
         pass
+    elif method == 'account/read':
+        response(message, {'account':None if MODE=='logged-out' else {'type':'chatgpt', 'email':'private@example.invalid', 'planType':'pro'}})
+    elif method == 'account/rateLimits/read':
+        if MODE == 'quota-rejected':
+            send({'id':message['id'], 'error':{'code':-1, 'message':'private credential detail'}})
+        else:
+            response(message, {'rateLimits':{'primary':{'windowDurationMins':10080, 'usedPercent':20, 'resetsAt':int(time.time())+604800}}})
     elif method == 'thread/start':
         params = message['params']
         assert params['approvalPolicy']=='never' and params['sandbox']=='workspace-write'
@@ -470,6 +478,83 @@ class CodexHostTests(unittest.TestCase):
         self.assertIn('INTERRUPTED', (self.root / 'docs/operations/guardian/RESUME.md').read_text())
         with self.assertRaises(ProcessLookupError):
             os.kill(result['pid'], 0)
+
+    def test_preflight_reads_auth_and_quota_without_threads_or_private_details(self):
+        result = probe_codex_host(self.root, [self.fake('success')], timeout=1)
+        self.assertEqual(result['status'], 'OBSERVED')
+        self.assertEqual(result['authentication_kind'], 'chatgpt')
+        self.assertTrue(result['quota_read_succeeded'])
+        self.assertFalse(result['inference_verified'])
+        self.assertEqual(result['model_calls'], 0)
+        self.assertEqual(result['occupied_context_status'], 'UNAVAILABLE')
+        self.assertNotIn('private@example.invalid', json.dumps(result))
+        self.assertEqual([m['method'] for m in self.requests()],
+                         ['initialize', 'initialized', 'account/read', 'account/rateLimits/read'])
+        self.assertEqual(self.requests()[2]['params'], {'refreshToken': False})
+
+    def test_failed_preflight_preserves_unknowns_and_hides_provider_errors(self):
+        result = probe_codex_host(self.root, [self.fake('quota-rejected')], timeout=1)
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertFalse(result['quota_read_succeeded'])
+        self.assertEqual(result['quota_windows'], [])
+        self.assertNotIn('private credential detail', json.dumps(result))
+        self.assertEqual(result['model_calls'], 0)
+
+    def test_preflight_cli_needs_no_ledger_and_creates_no_runtime_files(self):
+        self.fake('success')
+        workspace = self.root / 'uninitialized'
+        workspace.mkdir()
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/guardian.py'), '--workspace', str(workspace),
+                                 'probe-codex-host', '--timeout', '1'], env=env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        self.assertEqual(json.loads(result.stdout)['threads_created'], 0)
+        self.assertEqual(list(workspace.iterdir()), [])
+
+    def test_trial_preparation_and_single_fake_live_attempt(self):
+        from scripts.validate_codex_host import prepare, run_live
+        target = self.root / 'trial'
+        prepared = prepare(target, 3)
+        self.assertEqual(prepared['model_calls'], 0)
+        self.assertFalse(self.trace.exists())
+        executable = Path(self.fake('success'))
+        executable.write_text(executable.read_text().replace("Path('docs/report.md')", "Path('docs/audits/HOST-SMOKE.md')"))
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        with patch.dict(os.environ, env):
+            result = run_live(target)
+            self.assertEqual(result['status'], 'COMPLETED', result)
+            self.assertTrue(result['inference_verified'])
+            self.assertFalse(result['occupied_context_verified'])
+            self.assertEqual(result['counters'][0]['launches'], 1)
+            self.assertEqual(result['counters'][0]['guardian_calls'], 1)
+            self.assertEqual(sum(m.get('method') == 'turn/start' for m in self.requests()), 1)
+            count = len(self.requests())
+            with self.assertRaises(FileExistsError):
+                run_live(target)
+            self.assertEqual(len(self.requests()), count)
+        with self.assertRaises(ValueError):
+            prepare(target, 3)
+
+    def test_live_trial_requires_explicit_quota_acknowledgment(self):
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/validate_codex_host.py'),
+            '--target', str(self.root / 'not-created'), '--live'], capture_output=True, text=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('acknowledgment', result.stderr)
+        self.assertFalse(self.trace.exists())
+
+    def test_failed_live_preflight_preserves_evidence_without_a_turn(self):
+        from scripts.validate_codex_host import prepare, run_live
+        target = self.root / 'logged-out-trial'
+        prepare(target, 3)
+        self.fake('logged-out')
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        with patch.dict(os.environ, env):
+            with self.assertRaisesRegex(ValueError, 'ChatGPT preflight failed'):
+                run_live(target)
+        before = json.loads((target / '.agent-runtime/guardian/host-trial-preflight.json').read_text())
+        self.assertFalse(before['account_present'])
+        self.assertNotIn('turn/start', [m.get('method') for m in self.requests()])
+        self.assertTrue((target / '.agent-runtime/guardian/host-trial-attempt.json').is_file())
 
 
 if __name__ == '__main__':

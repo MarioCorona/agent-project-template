@@ -64,3 +64,5 @@ python3 scripts/validate_adapters.py
 Fake-server coverage exercises initialization without turns, native IDs and settings, public CLI launch, final evidence, accounting/context separation, malformed and oversized messages, output limits, request deadlines, duplicate/foreign events, permission refusal, rerouting, confirmed interruption, native compaction plus host revalidation, callback failures, and checkpoint preservation after writers stop. The existing [simulated lifecycle](guardian-lifecycle-validation.md) separately covers verified Git push and continuation.
 
 Reliable automatic occupied-context measurement, a CLI semantic-revalidation handshake, authenticated live validation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.
+
+See the [read-only preflight and bounded trial guide](codex-host-preflight.md) for the authenticated account check, isolated fixture preparation, and explicit live opt-in. Account-read success does not establish model execution or occupied-context metering.
