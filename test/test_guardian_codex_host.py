@@ -86,6 +86,13 @@ for raw in sys.stdin:
             continue
         response(message, {'turn': {'id':'turn-work', 'status':'inProgress'}})
         note('turn/started', turn={'id':'turn-work', 'status':'inProgress'})
+        if MODE in ('semantic', 'semantic-tool'):
+            note('item/completed', turnId='turn-work', item={'id':'question-1', 'type':'userMessage'})
+            if MODE == 'semantic-tool':
+                note('item/started', turnId='turn-work', item={'id':'tool-1', 'type':'commandExecution'})
+            note('item/completed', turnId='turn-work', item={'id':'answer-1', 'type':'agentMessage', 'text':'{"memory":{},"handoff":{}}'})
+            note('turn/completed', turn={'id':'turn-work', 'status':'completed'})
+            continue
         if MODE == 'approval':
             send({'id': 99, 'method': 'item/commandExecution/requestApproval', 'params': {'threadId':THREAD}})
             continue
@@ -605,6 +612,95 @@ class CodexHostTests(unittest.TestCase):
             second.test_native_compaction_once()
         with self.assertRaises(ValueError):
             second.test_native_compaction_once()
+
+    def test_semantic_probe_is_one_shot_and_never_permits_compaction_or_work(self):
+        client = self.client('semantic')
+        client.fork_for_compaction_test('source-thread', 'source-turn', 'reported-model', 'medium')
+        probe = client.test_semantic_retention_once('Answer only the authorized diagnostic.')
+        self.assertTrue(probe['retrieval_free'])
+        self.assertIn('userMessage', probe['item_types'])
+        self.assertEqual(json.loads(probe['messages'][0]), {'memory': {}, 'handoff': {}})
+        self.assertFalse(probe['production_continuation'])
+        for operation in (lambda: client.test_semantic_retention_once('Retry'),
+                          lambda: client.start_turn('Work'), client.test_native_compaction_once):
+            with self.assertRaises(ValueError):
+                operation()
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('turn/start'), 1)
+        self.assertNotIn('thread/compact/start', methods)
+
+    def test_semantic_probe_records_tool_use_and_timeout_cannot_be_retried(self):
+        client = self.client('semantic-tool')
+        client.fork_for_compaction_test('source-thread', 'source-turn', 'reported-model', 'medium')
+        self.assertFalse(client.test_semantic_retention_once('Answer.')['retrieval_free'])
+        second = self.client('hang', timeout=0.1)
+        second.fork_for_compaction_test('source-thread', 'source-turn', 'reported-model', 'medium')
+        with self.assertRaises(ValueError):
+            second.test_semantic_retention_once('Answer.')
+        with self.assertRaises(ValueError):
+            second.test_semantic_retention_once('Retry.')
+
+    def test_semantic_grader_separates_retrieval_handoff_and_retention(self):
+        from scripts.validate_codex_semantics import grade
+        memory, handoff = {'anchor': 'hidden hash'}, {'continue_allowed': False}
+        answer = json.dumps(dict(memory=memory, handoff=handoff))
+        probe = dict(messages=[answer], retrieval_free=True)
+        result = grade(probe, memory, handoff)
+        self.assertTrue(result['semantic_retention_verified'])
+        self.assertTrue(result['handoff_revalidated'])
+        self.assertFalse(result['reclaimed_space_verified'])
+        self.assertFalse(result['production_continuation'])
+        self.assertEqual(result['next_action'], 'CHECKPOINT')
+        self.assertFalse(grade(dict(probe, retrieval_free=False), memory, handoff)['semantic_retention_verified'])
+        for bad in ('yes', '{"memory":{},"memory":{},"handoff":{}}',
+                    json.dumps(dict(memory=memory, handoff={'continue_allowed': 0}))):
+            self.assertFalse(grade(dict(probe, messages=[bad]), memory, handoff)['handoff_revalidated'])
+        partial = grade(dict(probe, messages=[json.dumps(dict(memory={}, handoff=handoff))]), memory, handoff)
+        self.assertTrue(partial['handoff_revalidated'])
+        self.assertFalse(partial['semantic_retention_verified'])
+
+    def test_semantic_harness_counts_one_operation_and_preserves_sources_even_on_wrong_answer(self):
+        from scripts.validate_codex_semantics import validate, digest, inventory
+        source, compacted, target = (self.root / name for name in ('original', 'compacted', 'semantic'))
+        (source / 'docs/audits').mkdir(parents=True)
+        compacted.mkdir()
+        (source / 'HOST_TRIAL.json').write_text('{}')
+        report = source / 'docs/audits/HOST-SMOKE.md'
+        report.write_text('HOST_TRIAL.json` (SHA-256 `' + digest(source / 'HOST_TRIAL.json') + '`)')
+        handoff = compacted / 'HANDOFF.json'
+        handoff.write_text(json.dumps(dict(source_report_sha256=digest(report))))
+        prior = dict(status='COMPLETED', native_event_confirmed=True, owned_server_reaped=True,
+            handoff_sha256=digest(handoff), host=dict(run_id=self.run_id, thread_id='source-thread',
+                turn_id='source-turn', confirmed=dict(model='reported-model', effort='medium')))
+        (compacted / 'COMPACTION_RESULT.json').write_text(json.dumps(prior))
+        ledger = Controller(compacted / '.agent-runtime/guardian/state.sqlite', compacted, self.policy)
+        try:
+            ledger.register(self.assignment)
+            ledger.ingest(dict(v=1, run_id=self.run_id, sequence=1, event_type='state', state='COMPLETED',
+                activity_id='prior-diagnostic', evidence_refs=ledger.snapshot_evidence(['HANDOFF.json'])), 'runner', fresh=True)
+            ledger.confirm_progress(self.run_id, 1, 'verified-compaction-fixture', 'coordinator')
+            ledger.accept_completion(self.run_id, 'coordinator', self.assignment['acceptance_criteria'])
+        finally:
+            ledger.close()
+        protected = (inventory(source), inventory(compacted))
+        self.fake('semantic')
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        with patch.dict(os.environ, env):
+            result = validate(source, compacted, target, 3)
+            self.assertEqual(result['status'], 'COMPLETED', result)
+            self.assertFalse(result['semantic_retention_verified'])
+            self.assertFalse(result['production_continuation'])
+            self.assertTrue(result['owned_server_reaped'])
+            self.assertEqual(protected, (inventory(source), inventory(compacted)))
+            count = len(self.requests())
+            with self.assertRaises(ValueError):
+                validate(source, compacted, target, 3)
+            self.assertEqual(len(self.requests()), count)
+        counters = json.loads((target / 'COUNTERS.json').read_text())[0]
+        self.assertEqual((counters['launches'], counters['recoveries'], counters['guardian_calls']), (1, 1, 0))
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('turn/start'), 1)
+        self.assertNotIn('thread/compact/start', methods)
 
     def test_compaction_harness_preserves_accepted_source_and_counts_new_operation(self):
         from scripts.validate_codex_host import prepare, run_live

@@ -67,6 +67,9 @@ class CodexAppServer:
         self.events = deque()
         self.diagnostic_fork = False
         self.diagnostic_compact_requested = False
+        self.semantic_probe_requested = False
+        self.item_types = set()
+        self.agent_messages = {}
 
     def connect(self):
         require(self.process is None and not self.closed, 'App Server cannot be restarted on the same client')
@@ -180,6 +183,15 @@ class CodexAppServer:
         elif method in ('item/started', 'item/completed'):
             item = params.get('item', {})
             require(isinstance(item, dict), 'Invalid native item')
+            kind = item.get('type')
+            if self.semantic_probe_requested:
+                self.item_types.add(text(kind, 'native item type', 128))
+            if self.semantic_probe_requested and kind == 'agentMessage' and method == 'item/completed':
+                message_id = identifier(item.get('id'))
+                body = text(item.get('text'), 'native agent message', 32768)
+                require(len(self.agent_messages) < 16 or message_id in self.agent_messages,
+                        'Too many native agent messages')
+                self.agent_messages[message_id] = body
             if item.get('type') == 'contextCompaction':
                 key = (self.turn_id, identifier(item.get('id')))
                 if method == 'item/started':
@@ -269,7 +281,8 @@ class CodexAppServer:
 
     def test_native_compaction_once(self):
         """Diagnostic operation only; no occupancy or semantic continuation claim."""
-        require(self.diagnostic_fork and self.thread_id and not self.diagnostic_compact_requested,
+        require(self.diagnostic_fork and self.thread_id and not self.diagnostic_compact_requested and
+                not self.semantic_probe_requested,
                 'Only one compaction request is allowed on an isolated diagnostic fork')
         self.diagnostic_compact_requested = True
         self.new_turn = True
@@ -281,6 +294,26 @@ class CodexAppServer:
         require(len(self.compactions) == 1 and self.turn_status == 'completed', 'Diagnostic compaction was not confirmed before deadline')
         return dict(native_event_confirmed=True, occupied_context_verified=False,
                     reclaimed_space_verified=False, semantic_revalidation=False, next_action='CHECKPOINT')
+
+    def test_semantic_retention_once(self, task):
+        """One diagnostic answer on a fresh fork; never authorize production continuation."""
+        require(self.diagnostic_fork and self.thread_id and not self.diagnostic_compact_requested and
+                not self.semantic_probe_requested, 'Semantic probe requires a fresh diagnostic fork')
+        self.semantic_probe_requested = True
+        deadline = time.monotonic() + self.timeout
+        # This named diagnostic is the sole exception to the fork's work-turn lock.
+        # The one-shot latch remains consumed even if submission or validation fails.
+        self.turn_requested = False
+        try:
+            self.start_turn(task)
+            while self.turn_status == 'inProgress' and time.monotonic() < deadline:
+                self.poll(min(0.1, max(0, deadline - time.monotonic())))
+            require(self.turn_status == 'completed', 'Semantic diagnostic did not finish before deadline')
+            return dict(messages=list(self.agent_messages.values()), item_types=sorted(self.item_types),
+                        retrieval_free=self.item_types <= {'userMessage', 'agentMessage', 'reasoning'} and
+                                       not self.compactions, production_continuation=False)
+        finally:
+            self.turn_requested = True
 
     def poll(self, timeout=0.1):
         require(self.ready and not self.unusable, 'App Server is not usable')
