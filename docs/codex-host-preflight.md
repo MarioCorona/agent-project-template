@@ -45,3 +45,5 @@ Successful provider completion and a captured final report verify this invocatio
 On 2026-10-21, local Codex CLI 0.163.0 completed initialization and both account reads. The sanitized report identified ChatGPT authentication, a non-exhausted weekly window (10080 minutes), and 1% used at observation time. No thread or model turn was created. This is a dated account snapshot, not a current allowance guarantee.
 
 The server disconnected in the restricted filesystem environment. The same read-only command succeeded after host execution permission was granted outside that sandbox. This verifies the account/transport preflight only; model inference remains a separate test requiring its own usage authorization. No raw credentials or account identity were saved in this document.
+
+A separately authorized [live App Server smoke trial](codex-host-live-validation.md) subsequently completed in 48.769 seconds and passed independent report verification. Its one-invocation allowance is consumed. The account-only result above remains a distinct historical observation.

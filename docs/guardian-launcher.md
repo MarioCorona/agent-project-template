@@ -68,4 +68,4 @@ Run `python3 -m unittest discover -s test -v`. Launcher tests execute fake local
 
 ## Optional App Server Transport
 
-For counted Codex tasks, `launch --transport app-server` selects the [native host adapter](codex-host-adapter.md). It retains the same claims, supervision, and evidence checks. The adapter has fake-server validation and requests checkpoint on unconfirmed native recovery; it does not meter this conversation or establish real model access. Default execution remains `--transport exec`.
+For counted Codex tasks, `launch --transport app-server` selects the [native host adapter](codex-host-adapter.md). It retains the same claims, supervision, and evidence checks. The adapter has fake-server validation and one [authenticated smoke invocation](codex-host-live-validation.md). It requests checkpoint on unconfirmed native recovery and does not meter this conversation or establish access beyond the tested invocation. Default execution remains `--transport exec`.

@@ -2,7 +2,7 @@
 
 The optional App Server transport runs a counted Codex assignment through the existing guardian launcher. It records native thread/turn identity, resolved runtime settings, scoped token accounting, and observed compaction events. It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport and Claude launcher are unchanged.
 
-This increment was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Protocol availability is distinct from authenticated execution: all new tests use fake servers; no real model turn, compaction, or account read was performed.
+This increment was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Automated tests use fake servers. A subsequent [authenticated smoke validation](codex-host-live-validation.md) verified one real invocation and independently accepted report; live compaction and occupied-context measurement remain unverified.
 
 ## Launch
 
@@ -63,6 +63,6 @@ python3 scripts/validate_adapters.py
 
 Fake-server coverage exercises initialization without turns, native IDs and settings, public CLI launch, final evidence, accounting/context separation, malformed and oversized messages, output limits, request deadlines, duplicate/foreign events, permission refusal, rerouting, confirmed interruption, native compaction plus host revalidation, callback failures, and checkpoint preservation after writers stop. The existing [simulated lifecycle](guardian-lifecycle-validation.md) separately covers verified Git push and continuation.
 
-Reliable automatic occupied-context measurement, a CLI semantic-revalidation handshake, authenticated live validation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.
+Reliable automatic occupied-context measurement, a CLI semantic-revalidation handshake, validation beyond the single authenticated smoke invocation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.
 
 See the [read-only preflight and bounded trial guide](codex-host-preflight.md) for the authenticated account check, isolated fixture preparation, and explicit live opt-in. Account-read success does not establish model execution or occupied-context metering.
