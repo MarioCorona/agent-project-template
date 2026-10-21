@@ -15,6 +15,7 @@ from guardian.launcher import Launcher
 from guardian.monitor import Monitor
 from guardian.checkpoint import Checkpoints
 from guardian.compaction import Compaction
+from guardian.recovery import ContextRecovery
 from guardian.preflight import probe_codex_host
 
 
@@ -146,6 +147,13 @@ def main():
     compact_retire = commands.add_parser('retire-compaction')
     compact_retire.add_argument('--context-session', required=True)
     compact_retire.add_argument('--reconciled', action='store_true', required=True)
+    recovery_config = commands.add_parser('configure-context-recovery')
+    recovery_config.add_argument('--input', type=Path, required=True)
+    recovery_plan = commands.add_parser('plan-context-recovery')
+    recovery_plan.add_argument('--previous-run', required=True)
+    recovery_plan.add_argument('--assignment', type=Path, required=True)
+    recovery_plan.add_argument('--handoff', required=True)
+    recovery_plan.add_argument('--reconciled', action='store_true', required=True)
     args = parser.parse_args()
     controller = None
     try:
@@ -164,7 +172,7 @@ def main():
             raise ValueError('Initialize the ledger with an explicit policy first')
         policy = Policy(**load(args.policy)) if args.command == 'init' else None
         controller = Controller(database, root, policy=policy, observer_session=args.session)
-        if args.command in {'plan-runtime', 'render-adapter', 'incident-packet', 'launch'}:
+        if args.command in {'plan-runtime', 'plan-context-recovery', 'render-adapter', 'incident-packet', 'launch'}:
             source = controller.db.execute("SELECT value FROM metadata WHERE key='routing_source'").fetchone()
             if source and source['value'] == 'project':
                 expected = validate_policy(project_routing(root))
@@ -189,6 +197,10 @@ def main():
         elif args.command == 'plan-runtime':
             result = RuntimeRouter(controller).reserve(load(args.assignment), args.task_class, args.escalate_from,
                                                        args.profile, args.reason, load(args.unavailable) if args.unavailable else None)
+        elif args.command == 'configure-context-recovery':
+            result = ContextRecovery(controller).configure(load(args.input))
+        elif args.command == 'plan-context-recovery':
+            result = ContextRecovery(controller).reserve(args.previous_run, load(args.assignment), args.handoff, args.reconciled)
         elif args.command == 'show-runtime':
             result = RuntimeRouter(controller).get_plan(args.run)
         elif args.command == 'render-adapter':

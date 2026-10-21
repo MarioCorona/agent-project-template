@@ -15,6 +15,7 @@ from guardian.codex_host import CodexAppServer
 from guardian.controller import encoded, require
 from guardian.monitor import Monitor
 from guardian.routing import RuntimeRouter
+from guardian.recovery import ContextRecovery
 
 
 def main():
@@ -51,6 +52,8 @@ def main():
         router = RuntimeRouter(controller)
         plan = router.get_plan(run_id)
         require(plan['requested'] == settings['requested'] and router.policy()[1] == plan['policy_fingerprint'], 'Host runtime plan changed before model execution')
+        recovery = ContextRecovery(controller).validate_plan(plan, 'app-server')
+        require(payload.get('context_recovery') == recovery, 'Host recovery packet differs from the counted plan')
         Monitor(controller).admit('codex')
         client = CodexAppServer(run_id, [args.executable, 'app-server', '--stdio'], root, own_process_group=False).connect()
         client.start_thread(settings['instructions'], settings['requested'], payload['compaction'])

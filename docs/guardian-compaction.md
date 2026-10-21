@@ -63,3 +63,5 @@ Use `inspect-compaction --context-session ID` to inspect durable state. After re
 Compaction does not reset launch/review budgets, establish progress, resolve findings, or approve a design. Preserve independent author and auditor contexts. No real native compaction or savings benchmark has been performed for this increment; tests use synthetic measurements and fake CLI children.
 
 The optional [Codex host adapter](codex-host-adapter.md) implements native event handling and an explicit in-process compaction operation. Its CLI bridge requests checkpoint after automatic native compaction until a host supplies semantic revalidation; accounting events alone do not establish occupied context.
+
+When reliable occupancy telemetry is unavailable, projects that explicitly permit optional context telemetry can use [bounded fresh-context recovery](guardian-context-recovery.md) for interrupted Codex specialists. This alternative preserves checkpoint evidence and counters; it does not confirm compaction effectiveness or change strict telemetry preferences.

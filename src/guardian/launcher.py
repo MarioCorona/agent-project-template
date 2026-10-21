@@ -16,6 +16,7 @@ from .controller import ACTIVE, encoded, require
 from .routing import RuntimeRouter
 from .monitor import Monitor
 from .compaction import Compaction, fingerprint as compaction_fingerprint
+from .recovery import ContextRecovery
 
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_LINE = 64 * 1024
@@ -107,7 +108,11 @@ class Launcher:
         require(transport != 'app-server' or plan['requested']['provider'] == 'codex', 'App Server transport supports only Codex')
         adapter = self.router.render_adapter(run_id, self.repository)
         compactor = Compaction(self.controller)
-        compaction = compactor.native_plan(plan['role'], plan['requested']['provider'], context_window_tokens)
+        recovery = ContextRecovery(self.controller).validate_plan(plan, transport)
+        run_seconds = recovery['max_seconds'] if recovery else self.controller.policy.run_seconds
+        compaction = (dict(role=plan['role'], provider='codex', mode='DISABLED', native_args=[], confirmed=None,
+                          policy_fingerprint=compaction_fingerprint(compactor.policy())) if recovery else
+                      compactor.native_plan(plan['role'], plan['requested']['provider'], context_window_tokens))
         if compaction['mode'] == 'NATIVE_REQUESTED':
             require(compaction_handoff is not None, 'Persist a compaction handoff before launching with role compaction enabled')
             compaction['preserved_handoff'] = compactor.handoff(compaction_handoff, plan['role'], run_id)
@@ -138,10 +143,11 @@ class Launcher:
         with self.controller.transaction():
             require(compaction_fingerprint(compactor.policy()) == compaction['policy_fingerprint'], 'Compaction policy changed before launch claim')
             require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')
+            ContextRecovery(self.controller).validate_plan(plan, transport)
             run = self.controller.run(run_id)
             require(run['state'] == 'STARTING', 'Only a reserved STARTING run can be launched')
             require(run['clock_scope'] == self.controller.scope, 'Clock changed; reconcile the old reservation')
-            require(self.controller.clock() - run['started'] < self.controller.policy.run_seconds, 'Reservation already exceeded its run limit')
+            require(self.controller.clock() - run['started'] < run_seconds, 'Reservation already exceeded its run limit')
             require(not self.db.execute('SELECT 1 FROM executions WHERE run_id=?', (run_id,)).fetchone(), 'Run already claimed; reconcile instead of relaunching')
             self.db.execute('INSERT INTO executions VALUES (?,?)', (run_id, encoded(observation)))
         process = None
@@ -160,10 +166,18 @@ class Launcher:
                               'acceptance_criteria': json.loads(run['criteria']),
                               'final_evidence_paths': [item['path'] for item in initial_evidence],
                               'compaction': compaction, 'task': task}
+            if recovery:
+                prompt_data['context_recovery'] = recovery
             if transport == 'app-server':
                 prompt_data['host_settings'] = dict(requested=plan['requested'], workspace=str(self.controller.workspace),
                     database=next(row['file'] for row in self.db.execute('PRAGMA database_list') if row['name'] == 'main'),
                     instructions=tomllib.loads(adapter['content'])['developer_instructions'] + preservation_instructions(compaction))
+                if recovery:
+                    prompt_data['host_settings']['instructions'] += ('\nThis is one bounded recovery turn in a fresh conversation. '
+                        'Before work, read the saved checkpoint, immutable source handoff, governing clauses, and unresolved findings '
+                        'identified in context_recovery. Reconcile their meaning and revisions; preserve the source handoff. '
+                        'Use its next action. Record incomplete checks and stop if reconciliation fails. '
+                        'Do not retry, resume/fork old conversations, compact manually, delegate, or infer approval.\n')
             prompt = encoded(prompt_data)
             prompt_path = directory / 'prompt.json'
             with prompt_path.open('x', encoding='utf-8') as output:
@@ -210,7 +224,7 @@ class Launcher:
                 if run['state'] not in ACTIVE:
                     observation['reason'] = 'ledger_terminal'
                     break
-                if now - run['started'] >= self.controller.policy.run_seconds:
+                if now - run['started'] >= run_seconds:
                     observation['reason'] = 'run_timeout'
                     break
                 if now - run['progress_at'] >= self.controller.policy.progress_seconds:
@@ -315,6 +329,13 @@ class Launcher:
             selector.close()
             for output in files:
                 output.close()
+            if recovery:
+                try:
+                    ContextRecovery(self.controller).verify_sources(recovery)
+                    observation['context_recovery_sources_preserved'] = True
+                except (ValueError, OSError) as error:
+                    observation.update(state='FAILED', reason='recovery_source_error: ' + str(error)[:512],
+                                       context_recovery_sources_preserved=False)
             # Capture only declared outputs, after the owned process group has stopped.
             if observation['state'] == 'COMPLETED' and initial_evidence:
                 try:
@@ -324,6 +345,9 @@ class Launcher:
                     observation['final_evidence'] = final
                 except (ValueError, OSError) as error:
                     observation.update(state='FAILED', reason='final_evidence_error: ' + str(error)[:512])
+            if recovery and observation['state'] != 'COMPLETED':
+                monitor.checkpoints.set_meta('checkpoint_requested', dict(stage='CHECKPOINT',
+                    reason='bounded_context_recovery_failed', run_id=run_id))
             if 'output_directory' in observation:
                 # Keep the terminal observation even if ledger delivery fails.
                 (directory / 'result.json').write_text(encoded(observation), encoding='utf-8')
