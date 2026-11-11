@@ -341,7 +341,7 @@ class LauncherTests(unittest.TestCase):
         with patch('src.guardian.launcher.MAX_LINE', 128):
             result = self.execute('print("x"*1000, flush=True)\ntime.sleep(10)\n')
         self.assertEqual(result['state'], 'FAILED')
-        self.assertIn('64 KiB', result['reason'])
+        self.assertIn('line limit', result['reason'])
 
     def test_policy_drift_and_oversized_task_do_not_claim(self):
         self.reserve()

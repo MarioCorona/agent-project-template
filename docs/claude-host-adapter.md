@@ -2,7 +2,7 @@
 
 The optional `host` transport runs a counted Claude Code assignment through the existing guardian launcher with a bridge that observes the documented `stream-json` protocol and can end a turn cooperatively. It implements the accepted [host bridge design](design/claude-host-bridge-proposal.md) and parallels the [Codex App Server adapter](codex-host-adapter.md). It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport is unchanged.
 
-Automated tests use a fake `claude` stream server on Windows and Linux. No live invocation of this transport has been recorded yet; the design's V1 and V2 validations remain to be authorized separately.
+Automated tests use a fake `claude` stream server on Windows and Linux. One [live attempt](claude-exec-live-validation.md#attempt-3-host-transport-interrupted) of this transport ran on Windows: it verified the streaming handshake, configuration checks, and rate-limit parsing, and was stopped by a 64 KiB line bound that has since been widened. A completed live run (design V1) and the POSIX interruption check (V2) remain to be authorized separately.
 
 ## Launch
 
@@ -31,7 +31,7 @@ The bridge starts one `claude -p` child with the `exec` argument array plus `--i
 - `terminal {subtype, is_error, num_turns, duration_ms, stop_reason}`, `usage`, per-model `model_usage` (its `contextWindow` is capacity), `cost_usd_estimate` with `cost_basis: cli_estimate`, and `interruption` when the launcher requested a stop.
 - `context.occupied_tokens` is always `null` with `occupancy_confirmed: false`: the stream exposes no occupancy measurement, and the design omits estimates.
 
-The runtime metadata key `native_host:<run-id>` preserves the latest summary. Summaries never contain message text, tool inputs, or file contents.
+The runtime metadata key `native_host:<run-id>` preserves the latest summary. Summaries never contain message text, tool inputs, or file contents. The bridge does retain the raw provider stream as `host-stream.jsonl` in the run's private execution directory (bounded to 1 MiB per line and 64 MiB in total; a longer line is truncated in the trace and fails the run) so live validations and failures can be diagnosed without re-running a model.
 
 ## Fail-Closed Rules
 

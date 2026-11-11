@@ -66,7 +66,8 @@ def main():
         require(payload.get('context_recovery') == recovery, 'Host recovery packet differs from the counted plan')
         Monitor(controller).admit('claude')
         client = ClaudeStreamHost(run_id, [args.executable, *arguments], root, own_process_group=False,
-                                  expected_tools=settings['expected_tools'], requested=settings['requested']).connect()
+                                  expected_tools=settings['expected_tools'], requested=settings['requested'],
+                                  trace=stop_file.parent / 'host-stream.jsonl').connect()
         publish()
         require(not stop(), 'Host interrupted before model execution')
         Monitor(controller).admit('claude')

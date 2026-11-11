@@ -18,8 +18,9 @@ from .monitor import Monitor
 from .compaction import Compaction, fingerprint as compaction_fingerprint
 from .recovery import ContextRecovery
 
-MAX_OUTPUT = 4 * 1024 * 1024
-MAX_LINE = 64 * 1024
+# Claude's exec stream carries whole tool results in one line; both bounds still fail closed.
+MAX_OUTPUT = 64 * 1024 * 1024
+MAX_LINE = 1024 * 1024
 # `host` dispatches to the provider's bridge; `app-server` is the historical Codex-only alias.
 HOST_TRANSPORTS = {'app-server', 'host'}
 BRIDGES = {'codex': 'scripts/codex_host.py', 'claude': 'scripts/claude_host.py'}
@@ -280,7 +281,7 @@ class Launcher:
                         pending += chunk
                         while b'\n' in pending:
                             line, pending = pending.split(b'\n', 1)
-                            require(len(line) <= MAX_LINE, 'Provider event exceeds 64 KiB')
+                            require(len(line) <= MAX_LINE, 'Provider event exceeds the line limit')
                             try:
                                 event = json.loads(line)
                             except (ValueError, UnicodeError, RecursionError):
@@ -314,7 +315,7 @@ class Launcher:
                                     cost = event.get('total_cost_usd')
                                     if type(cost) in (int, float) and 0 <= cost < float('inf'):
                                         observation['cost_usd'] = cost
-                        require(len(pending) <= MAX_LINE, 'Provider event exceeds 64 KiB')
+                        require(len(pending) <= MAX_LINE, 'Provider event exceeds the line limit')
                 if observation['reason']:
                     break
             if observation['reason']:

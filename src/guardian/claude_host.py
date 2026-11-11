@@ -19,8 +19,10 @@ from . import compat
 from .controller import encoded, require, text
 from .quota import validate_sample
 
-MAX_LINE = 64 * 1024
-MAX_OUTPUT = 4 * 1024 * 1024
+# Claude's stream carries whole tool results (a Read of 2000 lines exceeds 64 KiB), so the
+# per-line and total bounds are wider than the Codex protocol's; they still fail closed.
+MAX_LINE = 1024 * 1024
+MAX_OUTPUT = 64 * 1024 * 1024
 MAX_EVENTS = 128
 MAX_SUMMARY = 16 * 1024
 STREAMING_ARGS = ['--input-format', 'stream-json', '--replay-user-messages']
@@ -95,8 +97,9 @@ def model_usage(value):
 class ClaudeStreamHost:
     """One owned `claude -p` stream, one work turn, no reconnect, resume, approval, or fallback."""
 
-    def __init__(self, run_id, command, cwd=None, timeout=20, own_process_group=True, expected_tools=None, requested=None):
+    def __init__(self, run_id, command, cwd=None, timeout=20, own_process_group=True, expected_tools=None, requested=None, trace=None):
         self.run_id = text(run_id, 'run id')
+        self.trace = open(trace, 'ab') if trace is not None else None  # Raw stream retention, bounded by MAX_OUTPUT.
         require(isinstance(command, (list, tuple)) and command and all(isinstance(a, str) for a in command), 'Invalid host command')
         require(type(timeout) in (int, float) and 0 < timeout <= 120, 'Invalid stream host timeout')
         self.command = list(command)
@@ -158,7 +161,7 @@ class ClaudeStreamHost:
     def _send(self, message):
         require(self.process is not None and not self.unusable, 'Stream host transport is unavailable')
         payload = (encoded(message) + '\n').encode()
-        require(len(payload) <= MAX_LINE, 'Stream host request exceeds 64 KiB')
+        require(len(payload) <= MAX_LINE, 'Stream host request exceeds 1 MiB')
         try:
             compat.write_with_deadline(self.process.stdin, payload, time.monotonic() + self.timeout)
         except ValueError:
@@ -168,7 +171,10 @@ class ClaudeStreamHost:
         while True:
             if b'\n' in self.pending:
                 line, self.pending = self.pending.split(b'\n', 1)
-                require(len(line) <= MAX_LINE, 'Stream host line exceeds 64 KiB')
+                if self.trace is not None:
+                    self.trace.write(line[:MAX_LINE] + b'\n')
+                    self.trace.flush()
+                require(len(line) <= MAX_LINE, 'Stream host line exceeds 1 MiB')
                 def unique(pairs):
                     result = {}
                     for key, value in pairs:
@@ -178,7 +184,7 @@ class ClaudeStreamHost:
                 message = json.loads(line, object_pairs_hook=unique)
                 require(isinstance(message, dict), 'Stream message is not an object')
                 return message
-            require(len(self.pending) <= MAX_LINE, 'Stream host line exceeds 64 KiB')
+            require(len(self.pending) <= MAX_LINE, 'Stream host line exceeds 1 MiB')
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return None
@@ -186,7 +192,7 @@ class ClaudeStreamHost:
             for _, _, chunk in self.reader.read(min(remaining, 0.1)):
                 require(bool(chunk), 'Stream host disconnected')
                 self.output_bytes += len(chunk)
-                require(self.output_bytes <= MAX_OUTPUT, 'Stream host output exceeds 4 MiB')
+                require(self.output_bytes <= MAX_OUTPUT, 'Stream host output exceeds 64 MiB')
                 self.pending += chunk
 
     # ----- explicit operations -----
@@ -385,3 +391,5 @@ class ClaudeStreamHost:
                 self.process.stdin.close()
             compat.stop_tree(self.process, own_group=self.own_process_group)
         self.reader.close()
+        if self.trace is not None:
+            self.trace.close()

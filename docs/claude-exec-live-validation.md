@@ -1,6 +1,21 @@
 # Claude Code Exec Live Validation (Windows)
 
-Two separately authorized single-invocation attempts on 2026-11-11, both on Windows 11 with native CPython 3.13.7, Claude Code 2.1.322 (`claude.exe`), and claude.ai login. The [first](#attempt-1-interrupted) verified the Windows transport path and failed on workspace-trust permission gating; the [second](#attempt-2-completed-and-accepted), after the launcher change in `cf25aca`, completed and passed independent handoff verification.
+Three separately authorized single-invocation attempts on 2026-11-11, all on Windows 11 with native CPython 3.13.7, Claude Code 2.1.322 (`claude.exe`), and claude.ai login. The [first](#attempt-1-interrupted) (`exec`) verified the Windows transport path and failed on workspace-trust permission gating; the [second](#attempt-2-completed-and-accepted) (`exec`, after the launcher change in `cf25aca`) completed and passed independent handoff verification; the [third](#attempt-3-host-transport-interrupted) (`host`) verified the streaming handshake and was stopped by a line bound that has since been widened.
+
+## Attempt 3: Host Transport, Interrupted
+
+Toolkit revision under test: `14088f8` (first live run of `--transport host` through `scripts/claude_host.py`). Fresh fixture `claude-host-trial`, same bounds: 60 seconds, one attempt, no retry.
+
+### Observed execution
+
+- The bridge started the session with the `exec` arguments plus `--input-format stream-json --replay-user-messages --max-turns 64`. `system/init` reported session `a460b91e…`, model `claude-fable-5-1`, exactly the five requested built-in tools, `mcp_servers: []`, `permissionMode: default`, and fifteen `capabilities` (including `interrupt_receipt_v1`, `interrupt_cancel_queued_v1`, `interrupt_send_now_v1`). The configuration checks passed.
+- The replayed user message matched the sent assignment payload (`turn_acknowledged: true`), confirming the stdin turn protocol end to end.
+- Two `rate_limit_event` entries were normalized: `seven_day` at 3.0% and `seven_day_overage_included` at 5.0% used, same reset epoch, status `allowed`.
+- The model worked for 21 assistant turns (sixteen `Read`, one `Glob`) with no permission denials, then the bridge stopped at 27.456 seconds with `Stream host line exceeds 64 KiB`: one stream line, most likely a `Read` tool result, exceeded the per-line bound inherited from the Codex protocol client. The bridge emitted `guardian.checkpoint`, the launcher recorded `INTERRUPTED` with reason `host_checkpoint`, closed project admission, and stopped the tree (`child_process_alive: false`). No `result` arrived; no report was written; the fixture stayed byte-identical; counters show one launch and no retry.
+
+### Consequence
+
+Claude's stream puts whole tool results in single JSON lines, so a 64 KiB line bound is wrong for this provider, and the same bound existed latently in the `exec` launcher (the earlier attempts simply never read a large file). Both bounds are now 1 MiB per line and 64 MiB per run, still fail-closed, and the bridge retains the raw stream as `host-stream.jsonl` for future diagnosis. The attempt did not establish completion through the host transport; the fixture's allowance is consumed and a new fixture is required for the next authorized run.
 
 ## Attempt 2: Completed and Accepted
 

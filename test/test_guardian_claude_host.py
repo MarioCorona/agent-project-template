@@ -40,7 +40,7 @@ with TRACE.open('a') as log:
     log.write(first)
 message = json.loads(first)
 if MODE == 'oversized':
-    print('x' * 70000, flush=True); time.sleep(5); sys.exit(0)
+    print('x' * (1024 * 1024 + 100), flush=True); time.sleep(5); sys.exit(0)
 if MODE == 'malformed':
     print('{broken', flush=True); time.sleep(5); sys.exit(0)
 system('init', model='other-model' if MODE == 'wrong-model' else 'reported-model', tools=tools, mcp_servers=servers,
@@ -194,7 +194,7 @@ class ClaudeHostTests(unittest.TestCase):
         self.assertEqual(host.terminal['subtype'], 'success')
 
     def test_protocol_limits_and_disconnect_fail_closed(self):
-        for mode, pattern in (('oversized', '64 KiB'), ('malformed', 'Expecting|Unterminated|Invalid'), ('disconnect', 'disconnected')):
+        for mode, pattern in (('oversized', '1 MiB'), ('malformed', 'Expecting|Unterminated|Invalid'), ('disconnect', 'disconnected')):
             with self.subTest(mode=mode):
                 host = self.host(mode)
                 host.start_turn('Synthetic task')

@@ -150,7 +150,7 @@ Occupancy stays unmeasured by default. The proposal records three candidate sour
 - The bridge does not use `control_request`/`control_response` or any other envelope absent from official documentation. If a future CLI documents them, that becomes a separate increment.
 - One session, one work turn. Compaction turns (`/compact`) are the only additional turns and are counted by the compaction policy, not as launches.
 - Host summaries are observations. They never confirm progress, resolve findings, approve designs, or accept handoffs; the coordinator's `confirm-progress`/`accept-completion` path is unchanged.
-- Bounded everything: 64 KiB per line, 4 MiB total output, 128 pending events, 16 KiB summary, per-request deadlines, and the launcher's run/progress clocks.
+- Bounded everything: 1 MiB per stream line and 64 MiB total output (Claude lines carry whole tool results; the first live host attempt tripped a 64 KiB bound on a `Read` result), 128 pending events, 16 KiB summary, per-request deadlines, and the launcher's run/progress clocks.
 
 ## 5. Configuration and Schema Changes
 
