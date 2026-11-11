@@ -102,7 +102,8 @@ def nested_session_environment():
     return removed
 
 
-def prepare(target, seconds):
+def prepare(target, seconds, transport='exec'):
+    require(transport in ('exec', 'host'), 'Trial transport must be exec or host')
     target = Path(target)
     require(type(seconds) is int and 1 <= seconds <= 60, 'Trial duration must be within 1..60 seconds')
     require(not target.is_symlink() and (not target.exists() or not any(target.iterdir())), 'Use a new or empty isolated fixture directory')
@@ -146,12 +147,12 @@ def prepare(target, seconds):
         RuntimeRouter(controller).configure(routing)
     finally:
         controller.close()
-    manifest = dict(v=1, seconds=seconds, assignment=assignment, policy=asdict(policy),
+    manifest = dict(v=1, seconds=seconds, transport=transport, assignment=assignment, policy=asdict(policy),
                     task_sha256=digest(target / 'exec-task.txt'), protected_files=inventory(target),
                     host=dict(system=platform.system(), release=platform.release(), python=platform.python_version()),
                     model_calls_authorized=False)
     (target / MANIFEST).write_text(json.dumps(manifest, indent=2))
-    return dict(status='PREPARED', workspace=str(target), seconds=seconds, model_calls=0,
+    return dict(status='PREPARED', workspace=str(target), seconds=seconds, transport=transport, model_calls=0,
                 next_action='Obtain authorization for one live attempt; Claude exposes no quota API, so usage is only the CLI-reported result.')
 
 
@@ -176,15 +177,16 @@ def run_live(target, executable='claude'):
         stripped = nested_session_environment()
         RuntimeRouter(controller).reserve(manifest['assignment'])
         started = time.monotonic()
+        transport = manifest.get('transport', 'exec')
         execution = Launcher(controller, ROOT).execute(manifest['assignment']['run_id'], TASK, executable,
-                                                       evidence_paths=[REPORT], transport='exec')
+                                                       evidence_paths=[REPORT], transport=transport)
         elapsed = round(time.monotonic() - started, 3)
         after = inventory(target)
         expected = dict(manifest['protected_files'])
         report_hash = after.pop(REPORT, None)
         unexpected = sorted(set(after) - set(expected))
         changed = sorted(name for name in expected if after.get(name) != expected[name])
-        result = dict(v=1, status=execution['state'], launch_invocations=1, elapsed_seconds=elapsed,
+        result = dict(v=1, status=execution['state'], transport=transport, launch_invocations=1, elapsed_seconds=elapsed,
             host=manifest['host'], preflight=before, stripped_environment=stripped, execution=execution,
             inference_verified=execution['state'] == 'COMPLETED', quota_api='UNAVAILABLE',
             fixture_unchanged=not unexpected and not changed, unexpected_files=unexpected, changed_files=changed,
@@ -203,15 +205,16 @@ def main():
     mode.add_argument('--prepare', action='store_true', help='Create an isolated fixture without model calls')
     mode.add_argument('--live', action='store_true', help='Explicitly authorize one paid-model invocation; no automatic retry')
     parser.add_argument('--seconds', type=int, help='Preparation-only run/progress bound, at most 60 seconds')
+    parser.add_argument('--transport', choices=('exec', 'host'), default='exec', help='Preparation-only launcher transport; saved in the fixture')
     parser.add_argument('--executable', default='claude', help='Claude CLI to launch (live only)')
     parser.add_argument('--acknowledge-usage-not-measured', action='store_true',
                         help='Accept that Claude exposes no quota API; only CLI-reported usage is recorded')
     args = parser.parse_args()
     try:
         if args.prepare:
-            result = prepare(args.target, args.seconds if args.seconds is not None else 60)
+            result = prepare(args.target, args.seconds if args.seconds is not None else 60, args.transport)
         else:
-            require(args.seconds is None, 'Set the duration during preparation; live execution uses its saved bound')
+            require(args.seconds is None and args.transport == 'exec', 'Set duration and transport during preparation; live execution uses the saved fixture')
             require(args.acknowledge_usage_not_measured, 'Live validation requires acknowledging that account usage is not measured')
             result = run_live(args.target, args.executable)
         print(json.dumps(result, indent=2))
