@@ -15,6 +15,7 @@ from src.guardian.compaction import Compaction, validate_policy
 from src.guardian.launcher import Launcher, command_for
 from src.guardian.monitor import Monitor
 from src.guardian.routing import RuntimeRouter
+from fakes import fake_executable, requires_symlinks
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -202,6 +203,7 @@ class CompactionTests(unittest.TestCase):
                     context_window_tokens=200000, compaction_handoff='docs/handoff.json')
         self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM executions').fetchone()[0], 0)
 
+    @requires_symlinks
     def test_handoff_symlinks_and_duplicate_keys_are_rejected(self):
         self.handoff_path.unlink()
         self.handoff_path.symlink_to(ROOT / 'examples/guardian/compaction-handoff.json')
@@ -225,10 +227,8 @@ class CompactionTests(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('Synthetic instructions; no model calls.\n')
-        executable = self.root / 'fake-codex'
-        executable.write_text('#!' + sys.executable + '\nimport sys,json\nassert "model_auto_compact_token_limit=150000" in sys.argv\ndata=json.load(sys.stdin)\nassert data["compaction"]["preserved_handoff"]["handoff_ref"]["path"]=="docs/handoff.json"\nprint(\'{"type":"turn.completed"}\')\n')
-        executable.chmod(0o700)
-        result = Launcher(self.controller, ROOT).execute(self.assignment['run_id'], 'Synthetic role task', str(executable), context_window_tokens=200000, compaction_handoff='docs/handoff.json')
+        executable = fake_executable(self.root / 'fake-codex', 'import sys,json\nassert "model_auto_compact_token_limit=150000" in sys.argv\ndata=json.load(sys.stdin)\nassert data["compaction"]["preserved_handoff"]["handoff_ref"]["path"]=="docs/handoff.json"\nprint(\'{"type":"turn.completed"}\')\n')
+        result = Launcher(self.controller, ROOT).execute(self.assignment['run_id'], 'Synthetic role task', executable, context_window_tokens=200000, compaction_handoff='docs/handoff.json')
         self.assertEqual(result['state'], 'COMPLETED')
         self.assertIsNone(result['compaction']['confirmed'])
         self.assertEqual(result['compaction']['mode'], 'NATIVE_REQUESTED')

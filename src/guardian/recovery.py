@@ -91,7 +91,8 @@ class ContextRecovery:
             require(journal['phase'] == phase and journal['error'] is None and
                     (phase != 'PUSHED' or journal['push_verified']), 'Finish and reconcile the authorized checkpoint save first')
             for name, item in journal['files'].items():
-                require(digest(safe_path(c.workspace, name).read_text()) == item['after'], 'Managed checkpoint changed; reconcile it first')
+                # Compare exact bytes: text-mode reads would normalize CRLF and change the hash.
+                require(digest(safe_path(c.workspace, name).read_bytes().decode('utf-8')) == item['after'], 'Managed checkpoint changed; reconcile it first')
             require(handoff_path in journal['record']['owned_paths'], 'The recovery handoff must be owned by the preserved checkpoint')
             handoff = compactor.handoff(handoff_path, old['role'], previous_run)
             retired = []

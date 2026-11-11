@@ -19,6 +19,7 @@ from src.guardian.launcher import Launcher
 from src.guardian.monitor import Monitor
 from src.guardian.routing import RuntimeRouter
 from src.guardian.preflight import probe_codex_host
+from fakes import fake_executable, process_alive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,7 +141,7 @@ class CodexHostTests(unittest.TestCase):
     def setUp(self):
         self.temporary = TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()  # Match the controller's resolved workspace.
         self.trace = self.root / 'requests.jsonl'
         self.assignment = json.loads((ROOT / 'examples/guardian/assignment.json').read_text())
         self.run_id = self.assignment['run_id']
@@ -160,15 +161,15 @@ class CodexHostTests(unittest.TestCase):
         (self.root / 'docs/handoff.json').write_text((ROOT / 'examples/guardian/compaction-handoff.json').read_text())
 
     def fake(self, mode):
-        target = self.root / 'codex'
-        target.write_text('#!' + sys.executable + '\n' + SERVER.replace('__MODE__', repr(mode)).replace('__TRACE__', repr(str(self.trace))))
-        target.chmod(0o700)
-        return str(target)
+        return fake_executable(self.root / 'codex', SERVER.replace('__MODE__', repr(mode)).replace('__TRACE__', repr(str(self.trace))))
 
     def client(self, mode='success', timeout=0.3):
-        client = CodexAppServer(self.run_id, [self.fake(mode)], self.root, timeout=timeout)
+        # Interpreter start-up is not what short timeouts test; apply them after connect.
+        client = CodexAppServer(self.run_id, [self.fake(mode)], self.root, timeout=max(timeout, 2))
         self.addCleanup(client.close)
-        return client.connect()
+        client.connect()
+        client.timeout = timeout
+        return client
 
     def requests(self):
         return [json.loads(line) for line in self.trace.read_text().splitlines()]
@@ -323,7 +324,8 @@ class CodexHostTests(unittest.TestCase):
                         compactor.configure(json.loads((ROOT / 'examples/guardian/compaction-policy.json').read_text()))
                         (root / 'docs').mkdir()
                         (root / 'docs/handoff.json').write_text((ROOT / 'examples/guardian/compaction-handoff.json').read_text())
-                        client = CodexAppServer(self.run_id, [self.fake(mode)], root, timeout=0.1).connect()
+                        client = CodexAppServer(self.run_id, [self.fake(mode)], root, timeout=2).connect()
+                        client.timeout = 0.1
                         try:
                             client.start_thread('Synthetic instructions.', {})
                             client.start_turn('Synthetic task')
@@ -389,8 +391,7 @@ class CodexHostTests(unittest.TestCase):
         self.assertEqual(result['state'], 'INTERRUPTED', result)
         self.assertEqual(result['reason'], 'run_timeout')
         self.assertIn('turn/interrupt', [m.get('method') for m in self.requests()])
-        with self.assertRaises(ProcessLookupError):
-            os.kill(result['pid'], 0)
+        self.assertFalse(process_alive(result['pid']))
 
     def test_usage_validation_rejects_invalid_counters(self):
         for value in (None, {}, {'last': {'inputTokens': True}, 'total': {}}):
@@ -504,8 +505,7 @@ class CodexHostTests(unittest.TestCase):
         self.assertEqual(result['checkpoint']['phase'], 'FILES_SAVED', result)
         self.assertIn('Re-read the saved finding.', (self.root / 'CLAUDE.md').read_text())
         self.assertIn('INTERRUPTED', (self.root / 'docs/operations/guardian/RESUME.md').read_text())
-        with self.assertRaises(ProcessLookupError):
-            os.kill(result['pid'], 0)
+        self.assertFalse(process_alive(result['pid']))
 
     def test_preflight_reads_auth_and_quota_without_threads_or_private_details(self):
         result = probe_codex_host(self.root, [self.fake('success')], timeout=1)

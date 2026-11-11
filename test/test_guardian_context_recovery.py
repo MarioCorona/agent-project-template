@@ -16,6 +16,7 @@ from src.guardian.monitor import Monitor
 from src.guardian.recovery import ContextRecovery
 from src.guardian.routing import RuntimeRouter
 from test_guardian_codex_host import SERVER
+from fakes import fake_executable
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -78,10 +79,7 @@ class ContextRecoveryTests(unittest.TestCase):
 
     def fake(self, mode='success'):
         self.trace = self.root / 'requests.jsonl'
-        target = self.root / 'codex'
-        target.write_text('#!' + sys.executable + '\n' + SERVER.replace('__MODE__', repr(mode)).replace('__TRACE__', repr(str(self.trace))))
-        target.chmod(0o700)
-        return str(target)
+        return fake_executable(self.root / 'codex', SERVER.replace('__MODE__', repr(mode)).replace('__TRACE__', repr(str(self.trace))))
 
     def test_full_fresh_context_execution_reconciles_checkpoint_without_fabricated_measurements(self):
         before = self.controller.inspect()['work_items'][0]

@@ -1,6 +1,6 @@
 # Shared Quota, Context, and Checkpoint Monitor
 
-The monitor adds account-wide admission control, a separate conversation-context hook, and mechanical recovery saving to the existing [launcher](guardian-launcher.md). It implements the accepted [quota/checkpoint design](design/guardian-quota-checkpoint-proposal.md) using Python 3.11+ and POSIX file/process facilities. It makes no model call to evaluate thresholds, save state, or perform Git preservation.
+The monitor adds account-wide admission control, a separate conversation-context hook, and mechanical recovery saving to the existing [launcher](guardian-launcher.md). It implements the accepted [quota/checkpoint design](design/guardian-quota-checkpoint-proposal.md) using Python 3.11+ standard-library file locking and process control on Linux and Windows (see the launcher guide's platform notes). It makes no model call to evaluate thresholds, save state, or perform Git preservation.
 
 Monitoring is opt-in per consuming project. This template repository does not install a user service or silently bind the current chat. A configured foreground watcher must remain running for automatic provider refreshes. The launcher independently reads shared gates and enforces interruption; it does not wait on a network quota query in its supervision loop.
 

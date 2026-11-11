@@ -4,12 +4,11 @@
 import argparse
 import json
 from pathlib import Path
-import signal
 import sqlite3
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from guardian import Controller
+from guardian import Controller, compat
 from guardian.checkpoint import Checkpoints
 from guardian.codex_host import CodexAppServer
 from guardian.controller import encoded, require
@@ -22,11 +21,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--executable', default='codex')
     args = parser.parse_args()
-    stop = False
-    def interrupt(_signal, _frame):
-        nonlocal stop
-        stop = True
-    signal.signal(signal.SIGUSR1, interrupt)
+    stop_file = None
+    def stop():
+        # Cooperative, provider-neutral interruption: the launcher writes this file
+        # inside the run's own execution directory instead of sending a signal.
+        return stop_file is not None and compat.stop_requested(stop_file)
     controller = client = None
     last = None
     def publish():
@@ -44,6 +43,9 @@ def main():
         run_id = payload['assignment']['id']
         database = Path(settings['database']).resolve(strict=True)
         require(database.is_relative_to(root), 'Host ledger must remain inside the assigned workspace')
+        stop_file = Path(settings['stop_file'])
+        require(stop_file.name == compat.STOP_REQUEST and stop_file.parent.resolve(strict=True)
+                .is_relative_to(root / '.agent-runtime/guardian/executions'), 'Stop request must live in the run execution directory')
         controller = Controller(database, root)
         execution = controller.db.execute('SELECT observation FROM executions WHERE run_id=?', (run_id,)).fetchone()
         require(execution and json.loads(execution[0])['state'] in {'CLAIMED', 'RUNNING'}, 'App Server bridge requires a consumed launcher claim')
@@ -58,12 +60,12 @@ def main():
         client = CodexAppServer(run_id, [args.executable, 'app-server', '--stdio'], root, own_process_group=False).connect()
         client.start_thread(settings['instructions'], settings['requested'], payload['compaction'])
         publish()
-        require(not stop, 'Host interrupted before model execution')
+        require(not stop(), 'Host interrupted before model execution')
         Monitor(controller).admit('codex')
         client.start_turn(encoded(payload))
         publish()
         while client.turn_status == 'inProgress':
-            if stop:
+            if stop():
                 client.timeout = 0.25
                 client.interrupt()
                 publish()

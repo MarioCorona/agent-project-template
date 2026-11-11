@@ -4,7 +4,7 @@ The reproducible integration test exercises public CLI commands across separate 
 
 ## Reproduce
 
-From the toolkit repository, with Python 3.11+, Git, and POSIX process support:
+From the toolkit repository, with Python 3.11+ and Git, on Linux or Windows:
 
 ```sh
 python3 -m unittest discover -s test -p test_guardian_lifecycle.py -v

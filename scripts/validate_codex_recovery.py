@@ -7,14 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from guardian import Controller, Policy
+from guardian import Controller, Policy, compat
 from guardian.checkpoint import Checkpoints
 from guardian.controller import require
 from guardian.launcher import Launcher
@@ -55,8 +54,20 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def write_fake_executable(path, body):
+    """Deterministic Python stand-in found through PATH; Windows needs a `.py` suffix."""
+    path = Path(path)
+    if compat.WINDOWS:
+        path = path.with_name(path.name + '.py')
+        path.write_text(body)
+    else:
+        path.write_text('#!' + sys.executable + '\n' + body)
+        path.chmod(0o700)
+    return path
+
+
 def inventory(root):
-    return {str(p.relative_to(root)): digest(p) for p in root.rglob('*') if p.is_file() and
+    return {p.relative_to(root).as_posix(): digest(p) for p in root.rglob('*') if p.is_file() and
             not any(v in {'.git', '.agent-runtime'} for v in p.relative_to(root).parts)}
 
 
@@ -133,13 +144,11 @@ def prepare(target, seconds=60):
             event_type='milestone', state='STARTING', activity_id='retained-open-finding', finding_fingerprints=[FINDING]), 'runner', fresh=True)
         bin_path = runtime / 'source-bin'
         bin_path.mkdir()
-        fake = bin_path / 'codex'
-        fake.write_text('#!' + sys.executable + '\n' + SOURCE)
-        fake.chmod(0o700)
+        write_fake_executable(bin_path / 'codex', SOURCE)
         command = [sys.executable, str(ROOT / 'scripts/guardian.py'), '--workspace', str(target),
                    'launch', '--run', assignment['run_id'], '--task', str(target / 'recovery-task.txt')]
         child = subprocess.Popen(command, env=dict(os.environ, PATH=str(bin_path) + os.pathsep + os.environ.get('PATH', '')),
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **compat.group_kwargs())
         ready = runtime / 'source-ready.json'
         try:
             deadline = time.monotonic() + min(seconds, 10)
@@ -147,28 +156,20 @@ def prepare(target, seconds=60):
                 time.sleep(0.01)
             require(ready.exists() and child.poll() is None, 'Deterministic source did not reach its interruption boundary')
             source_pid = json.loads(ready.read_text())['pid']
-            child.send_signal(signal.SIGINT)
+            compat.interrupt_process(child)
             stdout, stderr = child.communicate(timeout=5)
             require(child.returncode == 1, 'Source runner did not report interruption: ' + stderr[:256])
             interruption = json.loads(stdout)
             require(interruption['state'] == 'INTERRUPTED' and interruption['reason'] == 'operator_interrupt', 'Unexpected source terminal state')
-            try:
-                os.kill(source_pid, 0)
-            except ProcessLookupError:
-                pass
-            else:
-                raise ValueError('Owned deterministic source is still running')
+            require(not compat.process_exists(source_pid), 'Owned deterministic source is still running')
         finally:
             if child.poll() is None:
-                child.send_signal(signal.SIGINT)
+                compat.interrupt_process(child)
                 try:
                     child.communicate(timeout=3)
                 except subprocess.TimeoutExpired:
                     if ready.exists():
-                        try:
-                            os.killpg(json.loads(ready.read_text())['pid'], signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
+                        compat.kill_tree(json.loads(ready.read_text())['pid'])
                     child.kill()
                     child.communicate(timeout=2)
         monitor = Monitor(c)

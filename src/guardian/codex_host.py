@@ -2,13 +2,11 @@
 
 from collections import deque
 import json
-import os
 from pathlib import Path
-import selectors
-import signal
 import subprocess
 import time
 
+from . import compat
 from .controller import encoded, require, text
 
 MAX_LINE = 64 * 1024
@@ -48,7 +46,7 @@ class CodexAppServer:
         self.own_process_group = own_process_group
         self.process = None
         self.closed = False
-        self.selector = selectors.DefaultSelector()
+        self.reader = compat.PipeReader()
         self.pending = b''
         self.output_bytes = 0
         self.next_id = 0
@@ -74,10 +72,9 @@ class CodexAppServer:
     def connect(self):
         require(self.process is None and not self.closed, 'App Server cannot be restarted on the same client')
         try:
-            self.process = subprocess.Popen(self.command, cwd=self.cwd, stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=self.own_process_group)
-            os.set_blocking(self.process.stdout.fileno(), False)
-            self.selector.register(self.process.stdout, selectors.EVENT_READ)
+            self.process = compat.popen(self.command, own_group=self.own_process_group, cwd=self.cwd,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.reader.register(self.process.stdout)
             self._request('initialize', {'clientInfo': {'name': 'guardian_host', 'title': 'Guardian Host', 'version': '1.0'}})
             self._send({'method': 'initialized'})
             self.ready = True
@@ -91,19 +88,10 @@ class CodexAppServer:
         payload = (encoded(message) + '\n').encode()
         require(len(payload) <= MAX_LINE, 'App Server request exceeds 64 KiB')
         # A non-reading child must not block admission/cancellation deadlines.
-        descriptor = self.process.stdin.fileno()
-        os.set_blocking(descriptor, False)
-        deadline = time.monotonic() + self.timeout
-        sent = 0
-        with selectors.DefaultSelector() as writable:
-            writable.register(descriptor, selectors.EVENT_WRITE)
-            while sent < len(payload):
-                require(time.monotonic() < deadline, 'App Server write deadline exceeded')
-                if writable.select(timeout=min(0.1, max(0, deadline - time.monotonic()))):
-                    try:
-                        sent += os.write(descriptor, payload[sent:])
-                    except BlockingIOError:
-                        pass
+        try:
+            compat.write_with_deadline(self.process.stdin, payload, time.monotonic() + self.timeout)
+        except ValueError:
+            require(False, 'App Server write deadline exceeded')
 
     def _message(self, deadline):
         while True:
@@ -123,13 +111,12 @@ class CodexAppServer:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return None
-            if not self.selector.select(timeout=min(remaining, 0.1)):
-                continue
-            chunk = os.read(self.process.stdout.fileno(), 8192)
-            require(bool(chunk), 'App Server disconnected')
-            self.output_bytes += len(chunk)
-            require(self.output_bytes <= MAX_OUTPUT, 'App Server output exceeds 4 MiB')
-            self.pending += chunk
+            require(self.reader.open, 'App Server disconnected')
+            for _, _, chunk in self.reader.read(min(remaining, 0.1)):
+                require(bool(chunk), 'App Server disconnected')
+                self.output_bytes += len(chunk)
+                require(self.output_bytes <= MAX_OUTPUT, 'App Server output exceeds 4 MiB')
+                self.pending += chunk
 
     def _request(self, method, params):
         self.next_id += 1
@@ -390,24 +377,5 @@ class CodexAppServer:
             for stream in (self.process.stdin, self.process.stdout):
                 if stream and not stream.closed:
                     stream.close()
-            try:
-                if self.own_process_group:
-                    os.killpg(self.process.pid, signal.SIGTERM)
-                else:
-                    self.process.terminate()
-            except ProcessLookupError:
-                pass
-            try:
-                self.process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                if self.own_process_group:
-                    os.killpg(self.process.pid, signal.SIGKILL)
-                else:
-                    self.process.kill()
-                self.process.wait(timeout=1)
-            if self.own_process_group:
-                try:
-                    os.killpg(self.process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-        self.selector.close()
+            compat.stop_tree(self.process, own_group=self.own_process_group)
+        self.reader.close()

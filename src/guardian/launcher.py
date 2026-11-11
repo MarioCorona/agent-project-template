@@ -4,14 +4,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import selectors
-import signal
 import sqlite3
 import subprocess
 import sys
 import time
 import tomllib
 
+from . import compat
 from .controller import ACTIVE, encoded, require
 from .routing import RuntimeRouter
 from .monitor import Monitor
@@ -101,7 +100,6 @@ class Launcher:
         if not monitor.status()['admission']:
             monitor.checkpoint_if_safe()
         monitor.admit()
-        require(os.name == 'posix', 'This launcher requires POSIX process groups and selectors')
         require(isinstance(task, str) and 0 < len(task.encode()) <= 16 * 1024, 'Task must contain 1..16384 bytes')
         plan = self.router.get_plan(run_id)
         monitor.admit(plan['requested']['provider'])
@@ -151,7 +149,7 @@ class Launcher:
             require(not self.db.execute('SELECT 1 FROM executions WHERE run_id=?', (run_id,)).fetchone(), 'Run already claimed; reconcile instead of relaunching')
             self.db.execute('INSERT INTO executions VALUES (?,?)', (run_id, encoded(observation)))
         process = None
-        selector = selectors.DefaultSelector()
+        reader = compat.PipeReader()
         files = []
         try:
             directory = self.controller.workspace / '.agent-runtime/guardian/executions'
@@ -171,6 +169,7 @@ class Launcher:
             if transport == 'app-server':
                 prompt_data['host_settings'] = dict(requested=plan['requested'], workspace=str(self.controller.workspace),
                     database=next(row['file'] for row in self.db.execute('PRAGMA database_list') if row['name'] == 'main'),
+                    stop_file=str(directory / compat.STOP_REQUEST),
                     instructions=tomllib.loads(adapter['content'])['developer_instructions'] + preservation_instructions(compaction))
                 if recovery:
                     prompt_data['host_settings']['instructions'] += ('\nThis is one bounded recovery turn in a fresh conversation. '
@@ -187,14 +186,13 @@ class Launcher:
             stderr = (directory / 'stderr.log').open('xb')
             files.append(stderr)
             with prompt_path.open('rb') as input_file:
-                process = subprocess.Popen(command, cwd=self.controller.workspace, stdin=input_file,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                process = compat.popen(command, cwd=self.controller.workspace, stdin=input_file,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             observation.update(state='RUNNING', pid=process.pid)
             self.save(observation)
             self.emit(run_id, 'WORKING')
             for stream, log in ((process.stdout, stdout), (process.stderr, stderr)):
-                os.set_blocking(stream.fileno(), False)
-                selector.register(stream, selectors.EVENT_READ, log)
+                reader.register(stream, log)
             total = 0
             pending = b''
             success = False
@@ -204,7 +202,7 @@ class Launcher:
             last_monitor_check = 0
             interval = min(30, self.controller.policy.liveness_seconds / 3,
                            self.controller.policy.run_seconds / 3, self.controller.policy.progress_seconds / 3)
-            while selector.get_map() or process.poll() is None:
+            while reader.open or process.poll() is None:
                 run = self.controller.run(run_id)
                 now = self.controller.clock()
                 if compactor.blocked(run_id=run_id):
@@ -233,19 +231,16 @@ class Launcher:
                 if time.monotonic() - last_pulse >= interval:
                     self.emit(run_id)
                     last_pulse = time.monotonic()
-                for key, _ in selector.select(timeout=min(0.1, interval)):
-                    chunk = os.read(key.fileobj.fileno(), 8192)
+                for stream, log, chunk in reader.read(min(0.1, interval)):
                     if not chunk:
-                        selector.unregister(key.fileobj)
-                        key.fileobj.close()
-                        continue
+                        continue  # EOF; the reader already closed and dropped the stream.
                     allowed = min(len(chunk), max(0, MAX_OUTPUT - total))
-                    key.data.write(chunk[:allowed])
+                    log.write(chunk[:allowed])
                     total += len(chunk)
                     if total > MAX_OUTPUT:
                         observation.update(reason='output_limit', output_truncated=True)
                         break
-                    if key.fileobj is process.stdout:
+                    if stream is process.stdout:
                         pending += chunk
                         while b'\n' in pending:
                             line, pending = pending.split(b'\n', 1)
@@ -295,28 +290,17 @@ class Launcher:
         except (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError) as error:
             observation.update(state='FAILED', reason=type(error).__name__ + ': ' + str(error)[:512])
         finally:
-            # Only the process group created by this invocation is a cancellation target.
+            # Only the process tree created by this invocation is a cancellation target.
             if process is not None:
                 if transport == 'app-server' and process.poll() is None:
+                    # Cooperative stop request: the bridge polls this file and asks the
+                    # native host for a bounded turn interruption before cleanup.
                     try:
-                        os.kill(process.pid, signal.SIGUSR1)
-                        process.wait(timeout=0.5)
-                    except (ProcessLookupError, subprocess.TimeoutExpired):
+                        compat.request_stop(directory, observation['reason'] or 'launcher_cleanup')
+                        process.wait(timeout=1)
+                    except (OSError, subprocess.TimeoutExpired):
                         pass
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    process.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait(timeout=1)
-                # Descendants can outlive their leader after TERM.
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                compat.stop_tree(process)
                 observation['exit_code'] = process.returncode
                 for stream in (process.stdout, process.stderr):
                     if stream and not stream.closed:
@@ -326,7 +310,7 @@ class Launcher:
                 if host:
                     observation['host'] = host
                     observation['confirmed'] = host['confirmed']
-            selector.close()
+            reader.close()
             for output in files:
                 output.close()
             if recovery:

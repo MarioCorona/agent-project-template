@@ -1,12 +1,10 @@
 """Bounded, read-only Codex account quota transport. Never starts a model turn."""
 
 import json
-import os
-import selectors
-import signal
 import subprocess
 import time
 
+from . import compat
 from .controller import require
 from .quota import validate_sample
 
@@ -41,10 +39,9 @@ class CodexQuotaReader:
         self.timeout = timeout
 
     def read(self):
-        process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.DEVNULL, start_new_session=True)
-        selector = selectors.DefaultSelector()
-        selector.register(process.stdout, selectors.EVENT_READ)
+        process = compat.popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        reader = compat.PipeReader()
+        reader.register(process.stdout)
         pending = b''
         total = 0
         deadline = time.monotonic() + self.timeout
@@ -62,13 +59,12 @@ class CodexQuotaReader:
                         require('error' not in message, 'Provider rejected the read-only quota request')
                         return message.get('result')
                 require(len(pending) <= 65536, 'Provider quota line exceeds 64 KiB')
-                if not selector.select(timeout=0.1):
-                    continue
-                chunk = os.read(process.stdout.fileno(), 8192)
-                require(bool(chunk), 'Provider closed quota transport')
-                pending += chunk
-                total += len(chunk)
-                require(total <= 1024 * 1024, 'Provider quota output exceeds 1 MiB')
+                require(reader.open, 'Provider closed quota transport')
+                for _, _, chunk in reader.read(0.1):
+                    require(bool(chunk), 'Provider closed quota transport')
+                    pending += chunk
+                    total += len(chunk)
+                    require(total <= 1024 * 1024, 'Provider quota output exceeds 1 MiB')
             raise TimeoutError('Provider quota request timed out')
         try:
             send(dict(id=1, method='initialize', params={'clientInfo': {'name': 'guardian_quota', 'version': '1.0'}}))
@@ -77,19 +73,8 @@ class CodexQuotaReader:
             send(dict(id=2, method='account/rateLimits/read'))
             return normalize_codex(receive(2), time.time_ns())
         finally:
-            selector.close()
             for stream in (process.stdin, process.stdout):
-                stream.close()
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait(timeout=1)
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+                if not stream.closed:
+                    stream.close()
+            reader.close()
+            compat.stop_tree(process)

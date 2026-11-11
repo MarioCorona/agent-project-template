@@ -11,6 +11,7 @@ from unittest.mock import patch
 from scripts.validate_codex_recovery import prepare, run_live, verify_report, FINDING, REPORT, CLAUSE
 from src.guardian import Controller
 from test_guardian_codex_host import SERVER
+from fakes import fake_executable
 
 
 class RecoveryTrialTests(unittest.TestCase):
@@ -33,9 +34,7 @@ class RecoveryTrialTests(unittest.TestCase):
         for i, line in enumerate(lines):
             if "Path('docs/report.md').write_text" in line:
                 lines[i] = '            Path(' + repr(REPORT) + ').write_text(' + repr(self.report(manifest)) + ')'
-        command = self.base / 'codex'
-        command.write_text('#!' + sys.executable + '\n' + '\n'.join(lines) + '\n')
-        command.chmod(0o700)
+        fake_executable(self.base / 'codex', '\n'.join(lines) + '\n')
         return trace
 
     def test_prepared_source_is_interrupted_checkpoint_pushed_and_one_native_recovery_preserves_state(self):

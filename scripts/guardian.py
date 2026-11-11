@@ -9,7 +9,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from guardian import Controller, Policy
+from guardian import Controller, Policy, compat
 from guardian.routing import RuntimeRouter, validate_policy
 from guardian.launcher import Launcher
 from guardian.monitor import Monitor
@@ -44,6 +44,7 @@ def project_routing(root):
 
 
 def main():
+    compat.install_console_interrupt()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', type=Path, default=Path.cwd())
     parser.add_argument('--session', help='Runner observation epoch; reuse within one supervisor session, change after restart')

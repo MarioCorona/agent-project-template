@@ -11,6 +11,7 @@ import unittest
 
 from scripts.initialize_project import configuration_text, missing_answers, read_configuration
 from scripts.validate_adapters import ROLES
+from fakes import requires_symlinks
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -91,6 +92,7 @@ class InitializationTests(unittest.TestCase):
         self.assertEqual((self.target / 'README.md').read_text(), 'Existing project notes\n')
         self.assertEqual((self.target / 'src/custom.txt').read_text(), 'Keep me\n')
 
+    @requires_symlinks
     def test_symlink_preflight_prevents_all_generation(self):
         self.configure()
         outside = self.base / 'outside'

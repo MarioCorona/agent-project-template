@@ -1,6 +1,5 @@
 """Durable English recovery records and bounded, explicitly authorized Git saves."""
 
-import fcntl
 import hashlib
 import json
 import os
@@ -9,6 +8,7 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 
+from .compat import fsync_directory, try_lock
 from .controller import encoded, require, text
 
 START = '<!-- guardian-checkpoint:start -->'
@@ -48,11 +48,7 @@ def atomic_write(path, content):
             os.fsync(stream.fileno())
         os.chmod(temporary, mode)
         os.replace(temporary, path)
-        directory = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        fsync_directory(path.parent)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -120,9 +116,7 @@ class Checkpoints:
         require(isinstance(trigger, dict) and len(encoded(trigger).encode()) <= 16 * 1024, 'Invalid checkpoint trigger')
         lock_path = runtime_path(self.root, 'checkpoint.lock')
         with lock_path.open('a') as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+            if not try_lock(lock):
                 return {'phase': 'BUSY', 'model_calls': 0}
             return self._preserve(trigger)
 
@@ -185,7 +179,8 @@ class Checkpoints:
             settings = self.meta('monitor_binding', {}).get('git', {})
             if not settings.get('commit', False):
                 return self.receipt(journal)
-            require(self.git('rev-parse', '--show-toplevel').stdout.decode().strip() == str(self.root), 'Checkpoint workspace must be the Git root')
+            toplevel = Path(self.git('rev-parse', '--show-toplevel').stdout.decode().strip()).resolve()
+            require(toplevel == self.root.resolve(), 'Checkpoint workspace must be the Git root')
             branch = self.git('symbolic-ref', '--short', 'HEAD').stdout.decode().strip()
             require(branch == settings['branch'], 'Current branch differs from authorized checkpoint branch')
             paths = sorted(set(record['owned_paths']) | set(journal['files']))

@@ -1,6 +1,6 @@
 # Guardian Launcher
 
-The default `exec` transport of the foreground POSIX launcher executes an explicitly reserved runtime plan in a fresh Codex CLI or Claude Code process. It applies the requested profile, emits host liveness observations without extra model turns, and stops its child process group when a run or verified-progress deadline expires. It uses Python 3.11+ standard-library modules.
+The default `exec` transport of the foreground launcher executes an explicitly reserved runtime plan in a fresh Codex CLI or Claude Code process. It applies the requested profile, emits host liveness observations without extra model turns, and stops its child process tree when a run or verified-progress deadline expires. It uses Python 3.11+ standard-library modules on Linux and Windows (see [Platforms](#platforms)).
 
 ## Before Execution
 
@@ -65,6 +65,18 @@ The final observation and captured hashes are retained locally before terminal d
 `Controller.inspect()` continues to describe the controller's checkpoint interface and unknown aggregate metering. `show-execution` describes the attached foreground process observation. It does not make every registered run continuously supervised. Guardian diagnosis and recovery remain explicit coordinator actions within reserved allowances.
 
 Run `python3 -m unittest discover -s test -v`. Launcher tests execute fake local CLIs to exercise argument selection, persisted claims, provider failures, permission denials, unknown metering, heartbeat without progress, process deadlines, output bounds, final artifact collection, terminal delivery failure, and explicit confirmation/acceptance across CLI processes. They do not invoke real models. Local CLI help and official references were inspected. One [authenticated Codex smoke test](guardian-live-validation.md) completed successfully on 2026-10-18 before final evidence collection was implemented. The final evidence integration has fake-process coverage only; Claude Code execution, native named-agent discovery, and live timeout cancellation remain unverified.
+
+## Platforms
+
+The launcher, monitor, quota reader, and host bridge keep every platform-specific primitive in `src/guardian/compat.py`; the supervision logic is shared. POSIX behavior is the original process-group implementation. Windows differences:
+
+- Cancellation stops the owned child tree with `taskkill /T /F` instead of signalling a session. There is no graceful TERM phase, and descendants that already re-parented are outside the tree and cannot be found.
+- Interrupting a foreground `launch` from another process uses Ctrl+Break (`CTRL_BREAK_EVENT`), which the CLI maps to the same `operator_interrupt` outcome as Ctrl+C. It requires an attached console.
+- Executables named without a path honor `PATHEXT` (so npm `.cmd` shims resolve), and a `.py` entry runs under the current interpreter because shebangs are ignored.
+- The checkpoint lock uses `msvcrt.locking`; directory `fsync` after an atomic rename is skipped.
+- Ledger clocks are scoped to the OS boot through the prefetcher `BootId`, so CLI invocations across processes share one clock scope as on Linux.
+
+The App Server bridge is interrupted through a cooperative stop file rather than a signal on every platform; see the [host adapter guide](codex-host-adapter.md). Fake-process tests cover both platforms. Live execution of a real Codex or Claude CLI on Windows has not been validated and is not claimed.
 
 ## Optional App Server Transport
 

@@ -67,10 +67,9 @@ ROLES = {'hld-architect', 'hld-auditor', 'lld-architect', 'lld-auditor', 'implem
 
 
 def clock_scope():
-    try:
-        return 'boot:' + Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-    except OSError:
-        return 'process:' + str(uuid.uuid4())
+    from .compat import boot_identifier
+    boot = boot_identifier()
+    return 'boot:' + boot if boot else 'process:' + str(uuid.uuid4())
 
 
 class Controller:

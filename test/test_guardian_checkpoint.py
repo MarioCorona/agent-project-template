@@ -18,6 +18,7 @@ from src.guardian.monitor import Monitor
 from src.guardian.quota import QuotaRegistry
 from src.guardian.launcher import Launcher
 from src.guardian.routing import RuntimeRouter
+from fakes import fake_executable, process_alive, requires_symlinks
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -189,10 +190,13 @@ class CheckpointTests(unittest.TestCase):
         self.assertIn('changed during recovery', result['error'])
         self.assertEqual((self.root / 'AGENTS.md').read_text(), 'New user instructions after interruption\n')
 
-    def test_symlink_and_malformed_instruction_blocks_are_not_overwritten(self):
+    def test_malformed_instruction_blocks_are_not_overwritten(self):
         (self.root / 'CLAUDE.md').write_text(START + '\nmissing end marker')
         with self.assertRaisesRegex(SupervisionError, 'Malformed'):
             self.checkpoints.preserve({'stage': 'CHECKPOINT'})
+
+    @requires_symlinks
+    def test_symlinked_instruction_files_are_not_overwritten(self):
         (self.root / 'CLAUDE.md').unlink()
         (self.root / 'CLAUDE.md').symlink_to(self.root / 'AGENTS.md')
         with self.assertRaisesRegex(SupervisionError, 'symlink'):
@@ -265,9 +269,7 @@ class CheckpointTests(unittest.TestCase):
         router.configure(json.loads((ROOT / 'examples/guardian/routing.json').read_text()))
         assignment = json.loads((ROOT / 'examples/guardian/assignment.json').read_text())
         router.reserve(assignment)
-        executable = self.base / 'fake-codex'
-        executable.write_text('#!' + sys.executable + '\nimport time\ntime.sleep(10)\n')
-        executable.chmod(0o700)
+        executable = fake_executable(self.base / 'fake-codex', 'import time\ntime.sleep(10)\n')
         errors = []
         def drain_quota():
             try:
@@ -282,7 +284,7 @@ class CheckpointTests(unittest.TestCase):
         thread = threading.Thread(target=drain_quota)
         thread.start()
         started = time.monotonic()
-        result = Launcher(self.controller, ROOT).execute(assignment['run_id'], 'Synthetic waiting operation', str(executable))
+        result = Launcher(self.controller, ROOT).execute(assignment['run_id'], 'Synthetic waiting operation', executable)
         thread.join(timeout=2)
         self.assertFalse(errors, errors)
         self.assertLess(time.monotonic() - started, 4)
@@ -291,8 +293,7 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(result['checkpoint']['phase'], 'FILES_SAVED')
         self.assertEqual(self.controller.run(assignment['run_id'])['accepted'], 0)
         self.assertIn(self.record['next_action'], (self.root / 'CLAUDE.md').read_text())
-        with self.assertRaises(ProcessLookupError):
-            os.kill(result['pid'], 0)
+        self.assertFalse(process_alive(result['pid']))
 
 
 if __name__ == '__main__':

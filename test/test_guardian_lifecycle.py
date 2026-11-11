@@ -4,15 +4,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
 
-from src.guardian import Controller
+from src.guardian import Controller, compat
 from src.guardian.checkpoint import START, END
+from fakes import fake_executable, process_alive
 
 ROOT = Path(__file__).resolve().parents[1]
 FINDING = 'clause:cancel/missing-boundary-check'
@@ -58,9 +58,7 @@ class LifecycleTests(unittest.TestCase):
             project.mkdir()
             binary = base / 'bin'
             binary.mkdir()
-            fake = binary / 'codex'
-            fake.write_text('#!' + sys.executable + '\n' + FAKE_CODEX)
-            fake.chmod(0o700)
+            fake_executable(binary / 'codex', FAKE_CODEX)
             ready = base / 'ready.json'
             env = dict(os.environ, PATH=str(binary) + os.pathsep + os.environ.get('PATH', ''),
                        GUARDIAN_TEST_READY=str(ready), GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
@@ -168,7 +166,7 @@ class LifecycleTests(unittest.TestCase):
             launch_args = ['launch', '--run', run, '--task', task, '--context-window-tokens', '200000',
                            '--compaction-handoff', 'docs/handoff.json', '--evidence', 'docs/report.md']
             process = subprocess.Popen(command + launch_args, env=env, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, text=True)
+                                       stderr=subprocess.PIPE, text=True, **compat.group_kwargs())
             try:
                 deadline = time.monotonic() + 5
                 while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
@@ -199,21 +197,17 @@ class LifecycleTests(unittest.TestCase):
                 result = json.loads(stdout)
             finally:
                 if process.poll() is None:
-                    process.send_signal(signal.SIGINT)
+                    compat.interrupt_process(process)
                     try:
                         process.communicate(timeout=5)
                     except subprocess.TimeoutExpired:
                         if ready.exists():
-                            try:
-                                os.killpg(json.loads(ready.read_text())['pid'], signal.SIGKILL)
-                            except ProcessLookupError:
-                                pass
+                            compat.kill_tree(json.loads(ready.read_text())['pid'])
                         process.kill()
                         process.communicate(timeout=2)
             self.assertEqual(result['state'], 'INTERRUPTED', result)
             self.assertEqual(result['reason'], 'compaction_checkpoint' if trigger == 'compaction' else 'quota_or_context_checkpoint')
-            with self.assertRaises(ProcessLookupError):
-                os.kill(pid, 0)
+            self.assertFalse(process_alive(pid))
             receipt = result['checkpoint']
             self.assertEqual(receipt['phase'], 'PUSHED', receipt)
             self.assertTrue(receipt['push_verified'])

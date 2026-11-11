@@ -17,6 +17,7 @@ from unittest.mock import patch
 from src.guardian import Controller, Policy, SupervisionError
 from src.guardian.launcher import Launcher, command_for
 from src.guardian.routing import RuntimeRouter
+from fakes import fake_executable, process_alive, requires_posix_signals, requires_symlinks
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,10 +52,7 @@ class LauncherTests(unittest.TestCase):
         return self.router.reserve(self.assignment)
 
     def fake(self, body):
-        path = self.root / 'fake-cli'
-        path.write_text('#!' + sys.executable + '\nimport json, sys, time, os\n' + body)
-        path.chmod(0o700)
-        return str(path)
+        return fake_executable(self.root / 'fake-cli', 'import json, sys, time, os\n' + body)
 
     def execute(self, body, evidence_paths=None):
         return self.launcher.execute(self.run_id, 'Perform only the assigned synthetic check.', self.fake(body), evidence_paths=evidence_paths)
@@ -145,6 +143,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result['state'], 'COMPLETED')
         self.assertNotEqual(result['initial_evidence'][0]['sha256'], result['final_evidence'][0]['sha256'])
 
+    @requires_symlinks
     def test_invalid_evidence_paths_fail_before_process_claim(self):
         self.reserve()
         outside = self.root / 'link'
@@ -157,6 +156,7 @@ class LauncherTests(unittest.TestCase):
                 self.launcher.execute(self.run_id, 'Synthetic task', evidence_paths=paths)
         self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM executions').fetchone()[0], 0)
 
+    @requires_symlinks
     def test_final_symlink_output_is_rejected(self):
         self.reserve()
         result = self.execute('os.symlink("../AGENTS.md", "docs/report.md")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])
@@ -296,8 +296,7 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(result['reason'], 'progress_timeout')
         self.assertEqual(result['state'], 'INTERRUPTED')
         self.assertGreater(self.controller.run(self.run_id)['sequence'], 2)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(result['pid'], 0)
+        self.assertFalse(process_alive(result['pid']))
 
     def test_run_timeout_is_independent_of_progress_timeout(self):
         self.controller.policy = replace(self.policy, run_seconds=1)
@@ -305,6 +304,7 @@ class LauncherTests(unittest.TestCase):
         result = self.execute('time.sleep(10)\n')
         self.assertEqual(result['reason'], 'run_timeout')
 
+    @requires_posix_signals
     def test_timeout_escalates_to_kill_for_a_child_ignoring_term(self):
         self.controller.policy = replace(self.policy, run_seconds=1)
         self.reserve()
@@ -382,9 +382,7 @@ class LauncherTests(unittest.TestCase):
         workspace = self.root / 'project'
         workspace.mkdir()
         self.instructions(workspace)
-        binary = self.root / 'codex'
-        binary.write_text('#!' + sys.executable + '\nopen("docs/report.md","w").write("Synthetic final report")\nprint(\'{"type":"turn.completed"}\')\n')
-        binary.chmod(0o700)
+        fake_executable(self.root / 'codex', 'open("docs/report.md","w").write("Synthetic final report")\nprint(\'{"type":"turn.completed"}\')\n')
         task = self.root / 'task.txt'
         task.write_text('Synthetic task only')
         environment = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ['PATH'])
