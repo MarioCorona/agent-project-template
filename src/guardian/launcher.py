@@ -41,8 +41,13 @@ def preservation_instructions(compaction):
     return preservation
 
 
-def command_for(plan, adapter, executable, compaction=None):
-    """Build argument arrays; never enable permission bypass or implicit fallback."""
+def command_for(plan, adapter, executable, compaction=None, evidence_paths=()):
+    """Build argument arrays; never enable permission bypass or implicit fallback.
+
+    `evidence_paths` are the declared workspace-relative final outputs. For Claude they
+    become the only file-write rules granted on the command line, so the authorization
+    travels with the assignment instead of depending on workspace trust.
+    """
     requested = plan['requested']
     preservation = preservation_instructions(compaction)
     if requested['provider'] == 'codex':
@@ -58,8 +63,12 @@ def command_for(plan, adapter, executable, compaction=None):
     # The CLI documents "Bash,Edit,Read"; strip the adapter's readable spacing.
     tool_list = ','.join(name.strip() for name in tools[0].split(',') if name.strip())
     command = [executable, '--print', '--output-format', 'stream-json', '--verbose',
-               '--permission-mode', 'manual', '--permission-prompts', 'none',
-               '--tools', tool_list, '--append-system-prompt', instructions.strip() + preservation]
+               '--permission-mode', 'manual', '--permission-prompts', 'none', '--strict-mcp-config',
+               '--tools', tool_list]
+    if evidence_paths:
+        # Edit rules govern every built-in file-writing tool; Write is listed for clarity.
+        command += ['--allowedTools', *(kind + '(' + path + ')' for path in evidence_paths for kind in ('Edit', 'Write'))]
+    command += ['--append-system-prompt', instructions.strip() + preservation]
     if requested['model'] is not None:
         command += ['--model', requested['model'], '--effort', requested['effort']]
     return command + (compaction['native_args'] if compaction else [])
@@ -129,7 +138,8 @@ class Launcher:
         probe = dict(v=1, run_id=run_id, sequence=2**63 - 1, event_type='state', state='COMPLETED',
                      activity_id='final-artifacts', evidence_refs=[dict(item, sha256='0' * 64) for item in initial_evidence])
         require(len(encoded(probe).encode()) <= 2048, 'Final evidence exceeds terminal event payload limit')
-        command = command_for(plan, adapter, executable or plan['requested']['provider'], compaction)
+        command = command_for(plan, adapter, executable or plan['requested']['provider'], compaction,
+                              [item['path'] for item in initial_evidence])
         if transport == 'app-server':
             command = [sys.executable, str(self.repository / 'scripts/codex_host.py'), '--executable', executable or 'codex']
         # Claim once, before process creation. A crash cannot silently reuse a launch.

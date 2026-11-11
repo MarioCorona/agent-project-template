@@ -370,12 +370,16 @@ class LauncherTests(unittest.TestCase):
         for provider in ('codex', 'claude'):
             plan = {'requested': {'provider': provider, 'model': 'model;$literal', 'effort': 'high'}}
             adapter = {'content': 'developer_instructions="Role instruction"' if provider == 'codex' else '---\ntools: Read, Bash\nmodel: inherit\n---\nRole instruction'}
-            command = command_for(plan, adapter, '/fake/tool')
+            command = command_for(plan, adapter, '/fake/tool', evidence_paths=['docs/report.md'])
             self.assertIn('model;$literal', command)
             self.assertIn('high', ' '.join(command))
             self.assertFalse(any('bypass' in argument or 'skip-permissions' in argument for argument in command))
             if provider == 'claude':
                 self.assertEqual(command[command.index('--tools') + 1], 'Read,Bash')
+                self.assertIn('--strict-mcp-config', command)
+                allowed = command[command.index('--allowedTools') + 1:command.index('--append-system-prompt')]
+                self.assertEqual(allowed, ['Edit(docs/report.md)', 'Write(docs/report.md)'])
+                self.assertNotIn('--allowedTools', command_for(plan, adapter, '/fake/tool'))
 
     def test_cli_fake_codex_launch_and_persisted_observation(self):
         # Exercise public commands across independent controller processes.

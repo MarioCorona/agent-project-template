@@ -21,6 +21,7 @@ if sys.argv[1:3] == ['auth', 'status']:
                       'email': 'private@example.invalid'})); sys.exit(0)
 assert '--print' in sys.argv and sys.argv[sys.argv.index('--permission-mode') + 1] == 'manual'
 assert sys.argv[sys.argv.index('--tools') + 1] == 'Read,Grep,Glob,Write,Bash'
+assert '--strict-mcp-config' in sys.argv and 'Write(' + __REPORT__ + ')' in sys.argv
 assert 'CLAUDECODE' not in __import__('os').environ
 payload = json.load(sys.stdin)
 assert payload['assignment']['role'] == 'guardian'
