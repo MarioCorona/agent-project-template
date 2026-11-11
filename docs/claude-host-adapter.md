@@ -2,7 +2,7 @@
 
 The optional `host` transport runs a counted Claude Code assignment through the existing guardian launcher with a bridge that observes the documented `stream-json` protocol and can end a turn cooperatively. It implements the accepted [host bridge design](design/claude-host-bridge-proposal.md) and parallels the [Codex App Server adapter](codex-host-adapter.md). It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport is unchanged.
 
-Automated tests use a fake `claude` stream server on Windows and Linux. One [live attempt](claude-exec-live-validation.md#attempt-3-host-transport-interrupted) of this transport ran on Windows: it verified the streaming handshake, configuration checks, and rate-limit parsing, and was stopped by a 64 KiB line bound that has since been widened. A completed live run (design V1) and the POSIX interruption check (V2) remain to be authorized separately.
+Automated tests use a fake `claude` stream server on Windows and Linux. One [live attempt](claude-exec-live-validation.md#attempt-3-host-transport-interrupted) of this transport ran on Windows: it verified the streaming handshake, configuration checks, and rate-limit parsing, and was stopped by a 64 KiB line bound that has since been widened. One [Linux live attempt](claude-host-live-validation.md) reached its 60-second deadline during API retries and confirmed cooperative SIGINT interruption with a native error result. Successful host completion (V1) and interruption during productive inference (the remaining V2 coverage) are unverified; any further live attempt needs separate authorization.
 
 ## Launch
 
@@ -46,4 +46,4 @@ On a launcher deadline, pressure signal, or checkpoint request, the launcher wri
 
 ## Limits
 
-No occupied-context metering, no cooperating-host `/compact` operation yet (design increment 5), no profile-level `max_turns`/`max_budget_usd` overrides yet (the default turn cap is 64), and no automatic feeding of `rate_limit_event` samples into the monitor (increment 4; the summary already carries normalized windows). Live validation on either platform has not been performed for this transport.
+No occupied-context metering, no cooperating-host `/compact` operation yet (design increment 5), no profile-level `max_turns`/`max_budget_usd` overrides yet (the default turn cap is 64), and no automatic feeding of `rate_limit_event` samples into the monitor (increment 4; the summary already carries normalized windows). Live attempts on Windows and Linux were interrupted; successful host completion remains unverified.

@@ -2,7 +2,7 @@
 
 How to run design-first, delegated work in a project that was initialized from this toolkit, from a Claude Code session opened **inside that project**. The toolkit repository itself stays closed; every command references it by absolute path. The worked example is `C:\Dev\GitRepos\machine-application` on Windows; replace paths for other projects or hosts.
 
-Status of the mechanisms used here: the `exec` transport is verified live on Windows with Claude Code ([record](claude-exec-live-validation.md)); the `host` transport has fake coverage and one partial live attempt. Nothing in this guide accepts work or approves designs automatically.
+Status of the mechanisms used here: the `exec` transport is verified live on Windows with Claude Code ([record](claude-exec-live-validation.md)); the `host` transport has fake coverage and interrupted live attempts on Windows and [Linux](claude-host-live-validation.md). Nothing in this guide accepts work or approves designs automatically.
 
 ## 1. Two Sessions, Two Roles
 
