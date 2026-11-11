@@ -348,6 +348,14 @@ class CodexHostTests(unittest.TestCase):
             evidence_paths=['docs/report.md'], context_window_tokens=200000,
             compaction_handoff='docs/handoff.json', transport='app-server')
 
+    def test_host_transport_dispatches_codex_to_the_app_server_bridge(self):
+        result = Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake('success'),
+            evidence_paths=['docs/report.md'], context_window_tokens=200000,
+            compaction_handoff='docs/handoff.json', transport='host')
+        self.assertEqual(result['state'], 'COMPLETED', result)
+        self.assertEqual(result['transport'], 'host')
+        self.assertEqual(result['host']['thread_id'], 'thread-owned')
+
     def test_launcher_app_server_transport_preserves_existing_evidence_contract(self):
         result = self.launch()
         self.assertEqual(result['state'], 'COMPLETED', result)

@@ -36,8 +36,9 @@ class ContextRecovery:
         recovery = plan.get('context_recovery')
         if not recovery:
             return None
-        require(transport == 'app-server' and plan['requested']['provider'] == 'codex',
-                'Context recovery requires one fresh Codex App Server thread; resume/fork/exec are not supported')
+        provider = plan['requested']['provider']
+        fresh_host = (transport in {'app-server', 'host'} and provider == 'codex') or (transport == 'host' and provider == 'claude')
+        require(fresh_host, 'Context recovery requires one fresh host conversation (Codex App Server or Claude stream); resume/fork/exec are not supported')
         require(recovery['policy_fingerprint'] == policy_fingerprint(self.policy()), 'Context recovery policy changed')
         binding = self.checkpoints.meta('monitor_binding')
         require(binding and binding['policy']['context_required'] is False,

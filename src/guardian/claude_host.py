@@ -24,6 +24,8 @@ MAX_OUTPUT = 4 * 1024 * 1024
 MAX_EVENTS = 128
 MAX_SUMMARY = 16 * 1024
 STREAMING_ARGS = ['--input-format', 'stream-json', '--replay-user-messages']
+INTERRUPT_SECONDS = 3  # Bounded wait for a provider result after the documented SIGINT.
+DEFAULT_MAX_TURNS = 64  # Accepted design decision 3; profile overrides are a later increment.
 TERMINAL = {'completed', 'interrupted', 'failed'}
 USAGE_FIELDS = ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens')
 MODEL_USAGE_FIELDS = ('inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'contextWindow')
@@ -213,7 +215,7 @@ class ClaudeStreamHost:
             self.unusable = True
             raise
 
-    def interrupt(self, deadline_seconds=5):
+    def interrupt(self, deadline_seconds=INTERRUPT_SECONDS):
         """End the owned turn with the documented SIGINT path and wait briefly for the result.
 
         Windows has no documented delivery of SIGINT to this child, so the record shows

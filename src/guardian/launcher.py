@@ -11,6 +11,7 @@ import time
 import tomllib
 
 from . import compat
+from .claude_host import DEFAULT_MAX_TURNS, INTERRUPT_SECONDS, STREAMING_ARGS
 from .controller import ACTIVE, encoded, require
 from .routing import RuntimeRouter
 from .monitor import Monitor
@@ -19,6 +20,9 @@ from .recovery import ContextRecovery
 
 MAX_OUTPUT = 4 * 1024 * 1024
 MAX_LINE = 64 * 1024
+# `host` dispatches to the provider's bridge; `app-server` is the historical Codex-only alias.
+HOST_TRANSPORTS = {'app-server', 'host'}
+BRIDGES = {'codex': 'scripts/codex_host.py', 'claude': 'scripts/claude_host.py'}
 
 
 def token_usage(value):
@@ -41,6 +45,14 @@ def preservation_instructions(compaction):
     return preservation
 
 
+def claude_adapter(adapter):
+    """Split a rendered Claude adapter into its explicit tool names and instruction body."""
+    _, header, instructions = adapter['content'].split('---', 2)
+    tools = [line.split(':', 1)[1].strip() for line in header.splitlines() if line.startswith('tools:')]
+    require(len(tools) == 1 and bool(tools[0]), 'Claude adapter requires an explicit tool list')
+    return [name.strip() for name in tools[0].split(',') if name.strip()], instructions.strip()
+
+
 def command_for(plan, adapter, executable, compaction=None, evidence_paths=()):
     """Build argument arrays; never enable permission bypass or implicit fallback.
 
@@ -57,18 +69,15 @@ def command_for(plan, adapter, executable, compaction=None, evidence_paths=()):
         if requested['model'] is not None:
             command += ['--model', requested['model'], '-c', 'model_reasoning_effort=' + json.dumps(requested['effort'])]
         return command + (compaction['native_args'] if compaction else []) + ['-']
-    _, header, instructions = adapter['content'].split('---', 2)
-    tools = [line.split(':', 1)[1].strip() for line in header.splitlines() if line.startswith('tools:')]
-    require(len(tools) == 1 and bool(tools[0]), 'Claude adapter requires an explicit tool list')
-    # The CLI documents "Bash,Edit,Read"; strip the adapter's readable spacing.
-    tool_list = ','.join(name.strip() for name in tools[0].split(',') if name.strip())
+    tools, instructions = claude_adapter(adapter)
+    # The CLI documents "Bash,Edit,Read"; the adapter keeps readable spacing.
     command = [executable, '--print', '--output-format', 'stream-json', '--verbose',
                '--permission-mode', 'manual', '--permission-prompts', 'none', '--strict-mcp-config',
-               '--tools', tool_list]
+               '--tools', ','.join(tools)]
     if evidence_paths:
         # Edit rules govern every built-in file-writing tool; Write is listed for clarity.
         command += ['--allowedTools', *(kind + '(' + path + ')' for path in evidence_paths for kind in ('Edit', 'Write'))]
-    command += ['--append-system-prompt', instructions.strip() + preservation]
+    command += ['--append-system-prompt', instructions + preservation]
     if requested['model'] is not None:
         command += ['--model', requested['model'], '--effort', requested['effort']]
     return command + (compaction['native_args'] if compaction else [])
@@ -106,7 +115,7 @@ class Launcher:
             return self.controller.ingest(event, 'runner', fresh=True)
 
     def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None, transport='exec'):
-        require(transport in {'exec', 'app-server'}, 'Unknown launcher transport')
+        require(transport in {'exec', *HOST_TRANSPORTS}, 'Unknown launcher transport')
         monitor = Monitor(self.controller)
         if not monitor.status()['admission']:
             monitor.checkpoint_if_safe()
@@ -114,12 +123,14 @@ class Launcher:
         require(isinstance(task, str) and 0 < len(task.encode()) <= 16 * 1024, 'Task must contain 1..16384 bytes')
         plan = self.router.get_plan(run_id)
         monitor.admit(plan['requested']['provider'])
-        require(transport != 'app-server' or plan['requested']['provider'] == 'codex', 'App Server transport supports only Codex')
+        provider = plan['requested']['provider']
+        hosted = transport in HOST_TRANSPORTS
+        require(transport != 'app-server' or provider == 'codex', 'App Server transport supports only Codex')
         adapter = self.router.render_adapter(run_id, self.repository)
         compactor = Compaction(self.controller)
         recovery = ContextRecovery(self.controller).validate_plan(plan, transport)
         run_seconds = recovery['max_seconds'] if recovery else self.controller.policy.run_seconds
-        compaction = (dict(role=plan['role'], provider='codex', mode='DISABLED', native_args=[], confirmed=None,
+        compaction = (dict(role=plan['role'], provider=provider, mode='DISABLED', native_args=[], confirmed=None,
                           policy_fingerprint=compaction_fingerprint(compactor.policy())) if recovery else
                       compactor.native_plan(plan['role'], plan['requested']['provider'], context_window_tokens))
         if compaction['mode'] == 'NATIVE_REQUESTED':
@@ -138,10 +149,11 @@ class Launcher:
         probe = dict(v=1, run_id=run_id, sequence=2**63 - 1, event_type='state', state='COMPLETED',
                      activity_id='final-artifacts', evidence_refs=[dict(item, sha256='0' * 64) for item in initial_evidence])
         require(len(encoded(probe).encode()) <= 2048, 'Final evidence exceeds terminal event payload limit')
-        command = command_for(plan, adapter, executable or plan['requested']['provider'], compaction,
-                              [item['path'] for item in initial_evidence])
-        if transport == 'app-server':
-            command = [sys.executable, str(self.repository / 'scripts/codex_host.py'), '--executable', executable or 'codex']
+        provider_command = command_for(plan, adapter, executable or provider, compaction,
+                                       [item['path'] for item in initial_evidence])
+        command = provider_command
+        if hosted:
+            command = [sys.executable, str(self.repository / BRIDGES[provider]), '--executable', executable or provider]
         # Claim once, before process creation. A crash cannot silently reuse a launch.
         observation = dict(v=1, run_id=run_id, state='CLAIMED', requested=plan['requested'],
                            confirmed={'model': None, 'effort': None}, usage=None, cost_usd=None,
@@ -178,17 +190,29 @@ class Launcher:
                               'compaction': compaction, 'task': task}
             if recovery:
                 prompt_data['context_recovery'] = recovery
-            if transport == 'app-server':
-                prompt_data['host_settings'] = dict(requested=plan['requested'], workspace=str(self.controller.workspace),
-                    database=next(row['file'] for row in self.db.execute('PRAGMA database_list') if row['name'] == 'main'),
-                    stop_file=str(directory / compat.STOP_REQUEST),
-                    instructions=tomllib.loads(adapter['content'])['developer_instructions'] + preservation_instructions(compaction))
+            if hosted:
+                if provider == 'codex':
+                    instructions = tomllib.loads(adapter['content'])['developer_instructions'] + preservation_instructions(compaction)
+                else:
+                    expected_tools, body = claude_adapter(adapter)
+                    instructions = body + preservation_instructions(compaction)
                 if recovery:
-                    prompt_data['host_settings']['instructions'] += ('\nThis is one bounded recovery turn in a fresh conversation. '
+                    instructions += ('\nThis is one bounded recovery turn in a fresh conversation. '
                         'Before work, read the saved checkpoint, immutable source handoff, governing clauses, and unresolved findings '
                         'identified in context_recovery. Reconcile their meaning and revisions; preserve the source handoff. '
                         'Use its next action. Record incomplete checks and stop if reconciliation fails. '
                         'Do not retry, resume/fork old conversations, compact manually, delegate, or infer approval.\n')
+                prompt_data['host_settings'] = dict(provider=provider, requested=plan['requested'], workspace=str(self.controller.workspace),
+                    database=next(row['file'] for row in self.db.execute('PRAGMA database_list') if row['name'] == 'main'),
+                    stop_file=str(directory / compat.STOP_REQUEST), instructions=instructions)
+                if provider == 'claude':
+                    # The bridge prepends its own executable; the final instructions replace the
+                    # exec prompt so recovery guidance reaches the model through the same channel.
+                    arguments = provider_command[1:]
+                    arguments[arguments.index('--append-system-prompt') + 1] = instructions
+                    arguments += STREAMING_ARGS + ['--max-turns', str(DEFAULT_MAX_TURNS)]
+                    prompt_data['host_settings'].update(arguments=arguments, expected_tools=expected_tools,
+                                                        max_turns=DEFAULT_MAX_TURNS, interrupt_seconds=INTERRUPT_SECONDS)
             prompt = encoded(prompt_data)
             prompt_path = directory / 'prompt.json'
             with prompt_path.open('x', encoding='utf-8') as output:
@@ -263,14 +287,16 @@ class Launcher:
                                 continue  # Diagnostics are retained but do not count as results.
                             if not isinstance(event, dict):
                                 continue
-                            if transport == 'app-server' and event.get('type') == 'guardian.host':
+                            if hosted and event.get('type') == 'guardian.host':
                                 host = event.get('host')
                                 require(isinstance(host, dict) and host.get('run_id') == run_id, 'Host observation must match its assignment')
                                 observation['host'] = host
                                 observation['confirmed'] = host['confirmed']
-                            if transport == 'app-server' and event.get('type') == 'guardian.checkpoint':
-                                observation['reason'] = 'app_server_checkpoint'
-                                monitor.checkpoints.set_meta('checkpoint_requested', {'stage': 'CHECKPOINT', 'reason': 'app_server_checkpoint', 'run_id': run_id})
+                            if hosted and event.get('type') == 'guardian.checkpoint':
+                                reason = 'app_server_checkpoint' if transport == 'app-server' else 'host_checkpoint'
+                                observation['reason'] = reason
+                                monitor.checkpoints.set_meta('checkpoint_requested', {'stage': 'CHECKPOINT', 'reason': reason, 'run_id': run_id,
+                                    'detail': str(event.get('detail') or event.get('reason'))[:128]})
                             if plan['requested']['provider'] == 'codex':
                                 if event.get('type') == 'turn.completed':
                                     success = True
@@ -304,12 +330,12 @@ class Launcher:
         finally:
             # Only the process tree created by this invocation is a cancellation target.
             if process is not None:
-                if transport == 'app-server' and process.poll() is None:
+                if hosted and process.poll() is None:
                     # Cooperative stop request: the bridge polls this file and asks the
                     # native host for a bounded turn interruption before cleanup.
                     try:
                         compat.request_stop(directory, observation['reason'] or 'launcher_cleanup')
-                        process.wait(timeout=1)
+                        process.wait(timeout=1 if provider == 'codex' else INTERRUPT_SECONDS + 1)
                     except (OSError, subprocess.TimeoutExpired):
                         pass
                 compat.stop_tree(process)
@@ -317,7 +343,7 @@ class Launcher:
                 for stream in (process.stdout, process.stderr):
                     if stream and not stream.closed:
                         stream.close()
-            if transport == 'app-server':
+            if hosted:
                 host = monitor.checkpoints.meta('native_host:' + run_id)
                 if host:
                     observation['host'] = host

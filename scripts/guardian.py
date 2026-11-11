@@ -88,7 +88,8 @@ def main():
     packet.add_argument('--work', required=True)
     launch = commands.add_parser('launch')
     launch.add_argument('--run', required=True)
-    launch.add_argument('--transport', choices=('exec', 'app-server'), default='exec', help='Opt-in native Codex App Server transport; both modes can invoke paid models')
+    launch.add_argument('--transport', choices=('exec', 'host', 'app-server'), default='exec',
+                        help='Opt-in provider host bridge (Codex App Server or Claude stream); app-server is the Codex alias. All modes can invoke paid models')
     launch.add_argument('--task', type=Path, required=True, help='UTF-8 task instructions, at most 16 KiB')
     launch.add_argument('--evidence', action='append', default=[], help='Expected workspace-relative output; repeat for up to eight final artifacts')
     launch.add_argument('--context-window-tokens', type=int, help='Actual host-confirmed model context capacity; required for configured specialist compaction')

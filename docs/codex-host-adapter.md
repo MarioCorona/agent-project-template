@@ -16,7 +16,7 @@ python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project launch
   --evidence docs/report.md
 ```
 
-This command can invoke a paid model. Selecting the transport does not grant an additional launch, change the selected provider/model, or authorize delegation. It supports Codex only. It does not attach to an existing chat, this coordinating conversation, or a shared daemon.
+This command can invoke a paid model. Selecting the transport does not grant an additional launch, change the selected provider/model, or authorize delegation. `app-server` is Codex-only; the provider-neutral `--transport host` dispatches Codex plans to this same bridge and Claude plans to the [stream host adapter](claude-host-adapter.md). It does not attach to an existing chat, this coordinating conversation, or a shared daemon.
 
 When `guardian_compaction` is enabled, also supply the actual host-confirmed capacity through `--context-window-tokens` and the saved workspace-relative JSON handoff through `--compaction-handoff`. See the [compaction guide](guardian-compaction.md). Unknown capacity is not invented; a later conflicting native capacity requests checkpoint.
 

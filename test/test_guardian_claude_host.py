@@ -51,6 +51,8 @@ send(dict(type='user', message=message['message'], parent_tool_use_id=None))
 send(dict(type='control_request', request_id='r1', request={'subtype': 'can_use_tool', 'tool_name': 'Bash'}))
 send(dict(type='assistant', message={'role': 'assistant', 'content': [{'type': 'tool_use', 'name': 'Write', 'input': {}}]}))
 send(dict(type='user', message={'role': 'user', 'content': [{'type': 'tool_result', 'content': 'ok'}]}))
+Path('docs').mkdir(exist_ok=True)
+Path('docs/report.md').write_text('Synthetic Claude host final evidence.\\n')
 if MODE == 'hang':
     while True:
         time.sleep(0.05)

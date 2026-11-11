@@ -184,7 +184,7 @@ class ContextRecoveryTests(unittest.TestCase):
     def test_source_changes_policy_drift_and_exec_transport_fail_before_claim(self):
         self.reserve()
         runner = Launcher(self.controller, ROOT)
-        with self.assertRaisesRegex(SupervisionError, 'fresh Codex'):
+        with self.assertRaisesRegex(SupervisionError, 'fresh host conversation'):
             runner.execute(self.assignment['run_id'], 'Work', transport='exec')
         handoff = self.root / 'docs/handoff.json'
         old = handoff.read_bytes()

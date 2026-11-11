@@ -42,6 +42,7 @@ python3 scripts/guardian.py --help                # guardian CLI (many subcomman
 - `quota.py`, `quota_reader.py`, `monitor.py`, `checkpoint.py` — opt-in quota/context monitoring, admission gates, resumable state (`docs/operations/guardian/RESUME.md` in consuming projects), and authorized commit/push preservation.
 - `compaction.py`, `recovery.py` — opt-in context compaction and bounded fresh-context recovery (one counted recovery, work budgets unchanged).
 - `codex_host.py`, `preflight.py` — optional Codex App Server adapter (native thread/turn events, bounded interruption).
+- `claude_host.py` — optional Claude stream host (documented `stream-json` events only, SIGINT turn interruption, rate-limit normalization). `launcher.py` `--transport host` dispatches to `scripts/codex_host.py` or `scripts/claude_host.py` by provider; both bridges share the stop-file protocol and `guardian.host`/`guardian.checkpoint` event lines.
 
 Tests in `test/` mirror these modules; `test_guardian_lifecycle.py` ties them together with fake models and real local Git remotes.
 

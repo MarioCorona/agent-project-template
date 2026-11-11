@@ -78,6 +78,6 @@ The launcher, monitor, quota reader, and host bridge keep every platform-specifi
 
 The App Server bridge is interrupted through a cooperative stop file rather than a signal on every platform; see the [host adapter guide](codex-host-adapter.md). Fake-process tests cover both platforms. One [live Claude Code exec validation](claude-exec-live-validation.md) completed on Windows; live Codex execution on Windows is not recorded.
 
-## Optional App Server Transport
+## Optional Host Transport
 
-For counted Codex tasks, `launch --transport app-server` selects the [native host adapter](codex-host-adapter.md). It retains the same claims, supervision, and evidence checks. The adapter has fake-server validation and one [authenticated smoke invocation](codex-host-live-validation.md). It requests checkpoint on unconfirmed native recovery and does not meter this conversation or establish access beyond the tested invocation. Default execution remains `--transport exec`.
+`launch --transport host` selects the provider's host bridge: the [Codex App Server adapter](codex-host-adapter.md) for Codex plans (`--transport app-server` remains its alias) or the [Claude stream host adapter](claude-host-adapter.md) for Claude plans. Both retain the same claims, supervision, and evidence checks, write their bounded summary under `native_host:<run-id>`, and are interrupted through the cooperative stop file. The Codex adapter has fake-server validation and one [authenticated smoke invocation](codex-host-live-validation.md); the Claude adapter has fake-server validation only. Both request checkpoint on unconfirmed native compaction and do not meter this conversation or establish access beyond tested invocations. Default execution remains `--transport exec`.

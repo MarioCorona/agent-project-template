@@ -4,6 +4,7 @@
 - Design version: 1
 - Date: 2026-11-11
 - Acceptance: the user resolved the open decisions on 2026-11-11 by selecting the recommended option for each (section 7) and authorized implementation in the planned increments. Acceptance does not authorize live model invocations; each live validation needs its own explicit authorization. No independent audit is claimed.
+- Implementation: increments 1 and 2 of section 8 are implemented (`src/guardian/claude_host.py`, `scripts/claude_host.py`, launcher `--transport host`; see the [adapter guide](../claude-host-adapter.md)) with fake-server coverage on Windows and Linux. Increments 3 to 6 (live validations, quota binding, cooperating-host compaction, Windows interruption experiment) are pending.
 - Related designs: [Guardian v1](guardian-proposal.md) (section 2, "integrate host observation and cancellation separately for each supported runtime"), [quota/context checkpoints](guardian-quota-checkpoint-proposal.md), the implemented [Codex App Server adapter](../codex-host-adapter.md), and the [Claude exec live validation](../claude-exec-live-validation.md).
 - Scope: a counted, opt-in host transport for Claude Code specialists that gives the guardian the same observation, interruption, compaction, and quota signals it already has for Codex, within the documented Claude Code stream protocol.
 - Non-goals: nested delegation, answering permission prompts on the model's behalf, resuming prior conversations, replacing the default `exec` transport, or any dependency on undocumented wire formats.
