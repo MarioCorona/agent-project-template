@@ -39,12 +39,12 @@ After execution it saves `EXEC_TRIAL_RESULT.json` with the launcher observation,
 
 The [2026-11-11 Windows attempt](claude-exec-live-validation.md) was interrupted at the 60-second bound without a provider result. It verified the Windows transport path but exposed three conditions any future authorized attempt must handle:
 
-1. **Workspace trust gates project permissions.** Claude Code ignores `.claude/settings.json` `permissions.allow` entries until the workspace trust dialog is accepted, so the fixture's write rules were discarded and the report `Write` was denied. The preflight reports `workspace_trusted` from `~/.claude.json`. The launcher now passes the declared evidence paths as command-line `--allowedTools` `Edit(...)`/`Write(...)` rules, which do not depend on trust; the fixture settings file remains as a second, trust-gated layer. This change has fake-CLI coverage and no live confirmation yet.
-2. **User-level MCP servers attach to the specialist.** `--tools` limits built-ins only; the operator's personal connectors were loaded. The launcher now adds `--strict-mcp-config`; unconfirmed live.
+1. **Workspace trust gates project permissions.** Claude Code ignores `.claude/settings.json` `permissions.allow` entries until the workspace trust dialog is accepted, so the fixture's write rules were discarded and the report `Write` was denied. The preflight reports `workspace_trusted` from `~/.claude.json`. The launcher now passes the declared evidence paths as command-line `--allowedTools` `Edit(...)`/`Write(...)` rules, which do not depend on trust; the fixture settings file remains as a second, trust-gated layer. The second live attempt confirmed the write succeeds in an untrusted workspace.
+2. **User-level MCP servers attach to the specialist.** `--tools` limits built-ins only; the operator's personal connectors were loaded. The launcher now adds `--strict-mcp-config`; the second attempt's init event listed `mcp_servers: []`.
 3. **A denied write does not end the turn.** The model kept working until the launcher's deadline. Keep the bound short and treat `run_timeout` after a `permission_denied` event as a configuration failure, not provider slowness.
 
 The stream also carries `rate_limit_event` entries with seven-day utilization, a candidate for the monitor's external quota binding.
 
 ## Platform Note
 
-The harness runs on Linux and Windows. On Windows it exercises the `compat` path end to end with a real provider: `PATHEXT`/`.exe` resolution, threaded pipe reading, and `taskkill` tree cleanup; the first live attempt confirmed those mechanics. Successful Claude inference through the launcher remains unverified on every platform.
+The harness runs on Linux and Windows. On Windows it exercises the `compat` path end to end with a real provider: `PATHEXT`/`.exe` resolution, threaded pipe reading, and `taskkill` tree cleanup. The [second live attempt](claude-exec-live-validation.md#attempt-2-completed-and-accepted) completed on Windows and passed independent handoff verification. Linux live execution of Claude through the launcher has not been exercised.

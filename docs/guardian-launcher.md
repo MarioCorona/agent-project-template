@@ -76,7 +76,7 @@ The launcher, monitor, quota reader, and host bridge keep every platform-specifi
 - The checkpoint lock uses `msvcrt.locking`; directory `fsync` after an atomic rename is skipped.
 - Ledger clocks are scoped to the OS boot through the prefetcher `BootId`, so CLI invocations across processes share one clock scope as on Linux.
 
-The App Server bridge is interrupted through a cooperative stop file rather than a signal on every platform; see the [host adapter guide](codex-host-adapter.md). Fake-process tests cover both platforms. Live execution of a real Codex or Claude CLI on Windows has not been validated and is not claimed.
+The App Server bridge is interrupted through a cooperative stop file rather than a signal on every platform; see the [host adapter guide](codex-host-adapter.md). Fake-process tests cover both platforms. One [live Claude Code exec validation](claude-exec-live-validation.md) completed on Windows; live Codex execution on Windows is not recorded.
 
 ## Optional App Server Transport
 
