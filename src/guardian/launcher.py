@@ -12,7 +12,7 @@ import tomllib
 
 from . import compat
 from .claude_host import DEFAULT_MAX_TURNS, INTERRUPT_SECONDS, STREAMING_ARGS
-from .controller import ACTIVE, encoded, require
+from .controller import ACTIVE, encoded, require, text
 from .routing import RuntimeRouter
 from .monitor import Monitor
 from .compaction import Compaction, fingerprint as compaction_fingerprint
@@ -54,12 +54,32 @@ def claude_adapter(adapter):
     return [name.strip() for name in tools[0].split(',') if name.strip()], instructions.strip()
 
 
-def command_for(plan, adapter, executable, compaction=None, evidence_paths=()):
+def validate_write_scopes(scopes):
+    """Workspace-relative gitignore-style patterns a Claude specialist may edit beyond its evidence.
+
+    Scopes are explicit coordinator authority, not hashed evidence: they are recorded on the
+    observation and translated into `Edit(...)`/`Write(...)` rules. Codex keeps its own
+    workspace-write sandbox, so scopes do not narrow or widen it.
+    """
+    scopes = list(scopes or [])
+    require(len(scopes) <= 8 and len(set(scopes)) == len(scopes), 'Declare at most eight distinct write scopes')
+    for scope in scopes:
+        text(scope, 'write scope', 256)
+        parts = Path(scope.replace('\\', '/')).parts
+        require(not Path(scope).is_absolute() and not scope.startswith(('/', '~', '//')) and ':' not in scope and
+                '..' not in parts and parts and parts[0] not in {'.git', '.agent-runtime', '.claude', '.codex'} and
+                all(c.isalnum() or c in '/_-.*?[]!' for c in scope),
+                'Write scopes must be workspace-relative patterns outside runtime and Git metadata: ' + scope)
+    return scopes
+
+
+def command_for(plan, adapter, executable, compaction=None, evidence_paths=(), write_scopes=()):
     """Build argument arrays; never enable permission bypass or implicit fallback.
 
-    `evidence_paths` are the declared workspace-relative final outputs. For Claude they
-    become the only file-write rules granted on the command line, so the authorization
-    travels with the assignment instead of depending on workspace trust.
+    `evidence_paths` are the declared workspace-relative final outputs and `write_scopes`
+    the explicitly authorized edit patterns. For Claude they become the only file-write
+    rules granted on the command line, so the authorization travels with the assignment
+    instead of depending on workspace trust.
     """
     requested = plan['requested']
     preservation = preservation_instructions(compaction)
@@ -75,9 +95,10 @@ def command_for(plan, adapter, executable, compaction=None, evidence_paths=()):
     command = [executable, '--print', '--output-format', 'stream-json', '--verbose',
                '--permission-mode', 'manual', '--permission-prompts', 'none', '--strict-mcp-config',
                '--tools', ','.join(tools)]
-    if evidence_paths:
+    grants = [*evidence_paths, *validate_write_scopes(write_scopes)]
+    if grants:
         # Edit rules govern every built-in file-writing tool; Write is listed for clarity.
-        command += ['--allowedTools', *(kind + '(' + path + ')' for path in evidence_paths for kind in ('Edit', 'Write'))]
+        command += ['--allowedTools', *(kind + '(' + path + ')' for path in grants for kind in ('Edit', 'Write'))]
     command += ['--append-system-prompt', instructions + preservation]
     if requested['model'] is not None:
         command += ['--model', requested['model'], '--effort', requested['effort']]
@@ -115,8 +136,10 @@ class Launcher:
                 event.update(activity_id='final-artifacts', evidence_refs=evidence)
             return self.controller.ingest(event, 'runner', fresh=True)
 
-    def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None, transport='exec'):
+    def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None,
+                transport='exec', write_scopes=None):
         require(transport in {'exec', *HOST_TRANSPORTS}, 'Unknown launcher transport')
+        write_scopes = validate_write_scopes(write_scopes)
         monitor = Monitor(self.controller)
         if not monitor.status()['admission']:
             monitor.checkpoint_if_safe()
@@ -151,7 +174,7 @@ class Launcher:
                      activity_id='final-artifacts', evidence_refs=[dict(item, sha256='0' * 64) for item in initial_evidence])
         require(len(encoded(probe).encode()) <= 2048, 'Final evidence exceeds terminal event payload limit')
         provider_command = command_for(plan, adapter, executable or provider, compaction,
-                                       [item['path'] for item in initial_evidence])
+                                       [item['path'] for item in initial_evidence], write_scopes)
         command = provider_command
         if hosted:
             command = [sys.executable, str(self.repository / BRIDGES[provider]), '--executable', executable or provider]
@@ -162,7 +185,7 @@ class Launcher:
                            acceptance='UNVERIFIED', supervision='foreground child process',
                            usage_scope='last provider terminal event; not a billing total',
                            initial_evidence=initial_evidence, final_evidence=[], final_evidence_sequence=None,
-                           terminal_delivery='PENDING', compaction=compaction, transport=transport)
+                           terminal_delivery='PENDING', compaction=compaction, transport=transport, write_scopes=write_scopes)
         with self.controller.transaction():
             require(compaction_fingerprint(compactor.policy()) == compaction['policy_fingerprint'], 'Compaction policy changed before launch claim')
             require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')

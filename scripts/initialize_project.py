@@ -13,6 +13,9 @@ except ImportError:
     from validate_adapters import ROLES, validate
 
 REPOSITORY = Path(__file__).resolve().parents[1]
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, 'reconfigure'):  # Windows consoles cannot encode every path character seen in reports.
+        stream.reconfigure(errors='backslashreplace')
 START = '<!-- agent-project-config:start -->'
 END = '<!-- agent-project-config:end -->'
 QUESTIONS = {
@@ -77,7 +80,7 @@ def read_configuration(root):
     path = safe_path(root, 'PROJECT_CONFIG.md')
     if not path.exists():
         return {}, ''
-    text = path.read_text()
+    text = path.read_text(encoding='utf-8')
     if START not in text and END not in text:
         # Import only unambiguous legacy fields. Other notes stay untouched.
         labels = {'Name': 'name', 'Purpose': 'purpose', 'Initial scope': 'scope',
@@ -218,12 +221,12 @@ def render_files(answers):
     files = {}
     template = REPOSITORY / 'templates'
     for relative in ('AGENTS.md', 'README.md', 'docs/design/HLD.md', 'docs/design/lld/LLD-TEMPLATE.md', 'docs/design/adr/ADR-TEMPLATE.md', 'docs/audits/AUDIT-TEMPLATE.md', 'docs/agents/TASK-TEMPLATE.md', 'docs/testing/README.md'):
-        files[relative] = (template / relative).read_text()
+        files[relative] = (template / relative).read_text(encoding='utf-8')
     for source in (REPOSITORY / 'agents').glob('*.md'):
-        files['docs/agents/' + source.name] = source.read_text()
-    files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text()
-    files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text()
-    files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text()
+        files['docs/agents/' + source.name] = source.read_text(encoding='utf-8')
+    files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text(encoding='utf-8')
+    files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text(encoding='utf-8')
+    files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
     readme = files['README.md'].replace('<Project Name>', answers['name'])
     readme = readme.replace('<Describe the purpose and initial scope from the confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'])
     readme = readme.replace('<Document prerequisites, setup, and run commands once technologies are selected.>', 'Selected technologies: ' + answers['technologies'] + '\n\nDeferred technology decisions: ' + answers['deferred_technologies'] + '\n\nSetup and run commands remain to be documented from the selected toolchain.')
@@ -233,13 +236,13 @@ def render_files(answers):
     files['docs/testing/README.md'] += '\n## Configured Completion Checks\n\n' + text_list(answers['verification_checks']) + '\n\nThese requirements are recorded, not executed by initialization. Setup details and additional checks remain to be designed.\n'
     tools = answers['native_tools']
     if 'claude' in tools:
-        files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text()
+        files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text(encoding='utf-8')
     for provider in tools:
         directory = '.codex' if provider == 'codex' else '.claude'
         suffix = '.toml' if provider == 'codex' else '.md'
         for role in sorted(ROLES):
             relative = f'{directory}/agents/{role}{suffix}'
-            content = (template / relative).read_text()
+            content = (template / relative).read_text(encoding='utf-8')
             if answers.get('runtime_profile') == 'explicit':
                 setting = answers['runtime_settings'][provider][role]
                 quote = lambda value: json.dumps(value, ensure_ascii=False)
@@ -275,7 +278,7 @@ def plan_project(root, answers):
                 fail(f'Parent destination is not a directory: {parent}')
         if path.exists() and not path.is_file():
             fail(f'File destination is not a file: {path}')
-        action = 'create' if not path.exists() else 'unchanged' if path.read_text() == content else 'preserve'
+        action = 'create' if not path.exists() else 'unchanged' if path.read_text(encoding='utf-8') == content else 'preserve'
         actions.append({'path': relative, 'action': action})
     return directories, files, actions
 
@@ -292,7 +295,7 @@ def apply_project(root, answers, dry_run=False):
             if item['action'] == 'create':
                 path = safe_path(root, item['path'])
                 path.parent.mkdir(parents=True, exist_ok=True)
-                with path.open('x') as output:
+                with path.open('x', encoding='utf-8', newline='') as output:
                     output.write(files[item['path']])
         try:
             validate(root, root / 'docs/agents', project=True, providers=answers['native_tools'])
@@ -328,12 +331,12 @@ def main():
         answers, existing = read_configuration(root)
         validate_answers(answers)
         if args.command == 'configure':
-            patch = load_json(args.answers.read_text())
+            patch = load_json(args.answers.read_text(encoding='utf-8'))
             validate_answers(patch)
             answers = merge_answers(answers, patch)
             missing = missing_answers(answers)
             root.mkdir(parents=True, exist_ok=True)
-            safe_path(root, 'PROJECT_CONFIG.md').write_text(configuration_text(answers, existing))
+            safe_path(root, 'PROJECT_CONFIG.md').write_text(configuration_text(answers, existing), encoding='utf-8', newline='')
             result = {'status': 'configured' if not missing else 'partial', 'missing': missing}
         elif args.command == 'inspect':
             missing = missing_answers(answers)

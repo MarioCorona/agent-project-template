@@ -92,6 +92,7 @@ def main():
                         help='Opt-in provider host bridge (Codex App Server or Claude stream); app-server is the Codex alias. All modes can invoke paid models')
     launch.add_argument('--task', type=Path, required=True, help='UTF-8 task instructions, at most 16 KiB')
     launch.add_argument('--evidence', action='append', default=[], help='Expected workspace-relative output; repeat for up to eight final artifacts')
+    launch.add_argument('--write-scope', action='append', default=[], help='Workspace-relative pattern (e.g. src/feature/**) the Claude specialist may edit; repeat up to eight times. Codex keeps its sandbox')
     launch.add_argument('--context-window-tokens', type=int, help='Actual host-confirmed model context capacity; required for configured specialist compaction')
     launch.add_argument('--compaction-handoff', help='Workspace-relative persisted handoff JSON for context compaction')
     observation = commands.add_parser('show-execution')
@@ -213,7 +214,8 @@ def main():
             if args.task.stat().st_size > 16 * 1024:
                 raise ValueError('Task exceeds 16 KiB')
             result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence,
-                context_window_tokens=args.context_window_tokens, compaction_handoff=args.compaction_handoff, transport=args.transport)
+                context_window_tokens=args.context_window_tokens, compaction_handoff=args.compaction_handoff, transport=args.transport,
+                write_scopes=args.write_scope)
         elif args.command == 'show-execution':
             result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
         elif args.command == 'configure-compaction':

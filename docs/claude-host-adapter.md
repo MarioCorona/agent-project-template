@@ -18,7 +18,7 @@ python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project launch
 
 `--transport host` dispatches by the plan's provider: Claude runs `scripts/claude_host.py`, Codex runs the existing App Server bridge (`app-server` remains its alias). The command can invoke a paid model; selecting the transport grants no extra launch, changes no provider or model, and authorizes no delegation.
 
-The bridge starts one `claude -p` child with the `exec` argument array plus `--input-format stream-json --replay-user-messages --max-turns 64`, sends the assignment payload as the single user turn, and never resumes, forks, or starts a second turn. Permission mode stays `manual` with prompts denied; writes are limited to the declared `--evidence` paths through `--allowedTools`; `--strict-mcp-config` excludes every MCP server not passed explicitly (none are). The bridge never sends or answers the SDK's undocumented stdio control messages.
+The bridge starts one `claude -p` child with the `exec` argument array plus `--input-format stream-json --replay-user-messages --max-turns 64`, sends the assignment payload as the single user turn, and never resumes, forks, or starts a second turn. Permission mode stays `manual` with prompts denied; writes are limited to the declared `--evidence` paths and `--write-scope` patterns through `--allowedTools`; `--strict-mcp-config` excludes every MCP server not passed explicitly (none are). The bridge never sends or answers the SDK's undocumented stdio control messages.
 
 ## Observations
 

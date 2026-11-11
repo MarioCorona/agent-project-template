@@ -380,6 +380,26 @@ class LauncherTests(unittest.TestCase):
                 allowed = command[command.index('--allowedTools') + 1:command.index('--append-system-prompt')]
                 self.assertEqual(allowed, ['Edit(docs/report.md)', 'Write(docs/report.md)'])
                 self.assertNotIn('--allowedTools', command_for(plan, adapter, '/fake/tool'))
+                scoped = command_for(plan, adapter, '/fake/tool', evidence_paths=['docs/report.md'], write_scopes=['src/feature/**'])
+                self.assertEqual(scoped[scoped.index('--allowedTools') + 1:scoped.index('--append-system-prompt')],
+                                 ['Edit(docs/report.md)', 'Write(docs/report.md)', 'Edit(src/feature/**)', 'Write(src/feature/**)'])
+                for bad in (['../x/**'], ['/abs/**'], ['C:/x/**'], ['.git/**'], ['.agent-runtime/**'], ['src/**'] * 2, ['a'] * 9, ['src/$(x)']):
+                    with self.subTest(scope=bad), self.assertRaises(SupervisionError):
+                        command_for(plan, adapter, '/fake/tool', write_scopes=bad)
+
+    def test_write_scopes_are_validated_recorded_and_passed_to_the_claude_child(self):
+        self.reserve('claude')
+        with self.assertRaisesRegex(SupervisionError, 'workspace-relative'):
+            self.launcher.execute(self.run_id, 'Scoped task', self.fake('pass\n'), evidence_paths=['docs/report.md'], write_scopes=['../escape/**'])
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM executions').fetchone()[0], 0, 'Invalid scopes must not claim')
+        result = self.launcher.execute(self.run_id, 'Scoped task', self.fake(
+            'allowed=sys.argv[sys.argv.index("--allowedTools")+1:sys.argv.index("--append-system-prompt")]\n'
+            'assert "Edit(src/feature/**)" in allowed and "Edit(docs/report.md)" in allowed, allowed\n'
+            'open("docs/report.md","w").write("Scoped report")\n'
+            'print(json.dumps({"type":"result","subtype":"success","is_error":False}))\n'),
+            evidence_paths=['docs/report.md'], write_scopes=['src/feature/**'])
+        self.assertEqual(result['state'], 'COMPLETED', result)
+        self.assertEqual(result['write_scopes'], ['src/feature/**'])
 
     def test_cli_fake_codex_launch_and_persisted_observation(self):
         # Exercise public commands across independent controller processes.
