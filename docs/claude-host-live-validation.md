@@ -25,4 +25,14 @@ The interrupted host summary reports zero token counters and a zero CLI cost est
 
 Private evidence remains in `/tmp/agents-monitor-claude-host-20261111-linux`: the manifest, consumed attempt marker, preflight, raw `host-stream.jsonl`, launcher result, and SQLite ledger. Session identifiers and raw provider output are not published. Temporary storage is not a permanent evidence archive.
 
-Next action: investigate the API failure without launching a model, then obtain separate authorization and a fresh fixture for any new live attempt. Do not rerun this consumed fixture.
+## Follow-Up Network Diagnosis
+
+Read-only checks on 2026-11-11 identified an execution-environment network blocker without another model invocation:
+
+- The sandbox exposes `CODEX_SANDBOX_NETWORK_DISABLED`. Both `api.anthropic.com` and `claude.ai` fail DNS resolution there with `Temporary failure in name resolution`; unauthenticated HTTPS probes fail at the same step.
+- The identical public DNS/HTTPS checks outside the sandbox resolve both hosts. HTTPS returns 404 at the API root and 403 at the Claude web root. These responses establish DNS and HTTPS reachability only, not authenticated inference, account eligibility, or service health.
+- The completed stderr log contains only the expected untrusted-workspace warning about fixture settings. Command-line write rules remain the intended authorization; there was no report write or permission denial to diagnose in this attempt.
+
+The sandbox restriction is a confirmed blocker consistent with the unknown-status API retries. The stream itself does not expose the original low-level network exception, so authenticated API operation still needs verification. No trust setting, credential, model configuration, or permission boundary was changed.
+
+Next action: use a fresh fixture and separately authorize one live attempt outside the network-disabled sandbox, preserving the 60-second bound and no-retry policy. Any sandbox execution approval is separate from model-usage authorization. Do not rerun the consumed fixture.
