@@ -22,7 +22,7 @@ python3 scripts/guardian.py --help                # guardian CLI (many subcomman
 
 **Platforms:** the guardian runs on Linux and Windows with native Python. Everything OS-specific (process-tree stop, pipe reading, file lock, boot-scoped clock, console interrupt, executable resolution) lives in `src/guardian/compat.py` — add platform branches there, never inline `os.name` checks in the supervision modules. Tests write fake CLIs through `test/fakes.py` (`fake_executable`, `process_alive`, `requires_symlinks`), which also pins `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_NOSYSTEM` so a developer's global gitignore cannot break checkpoint commits. Symlink tests skip when the host cannot create symlinks.
 
-`scripts/validate_codex_*.py` and `guardian.py launch`/`probe-codex-host` invoke real Codex and can spend paid model quota; do not run them casually. Automated tests use fake executables instead.
+`scripts/validate_codex_*.py`, `scripts/validate_claude_exec.py --live`, and `guardian.py launch`/`probe-codex-host` invoke real Codex/Claude and can spend paid model quota; do not run them casually. Their `--prepare` modes and the automated tests use fake executables instead.
 
 ## Architecture
 

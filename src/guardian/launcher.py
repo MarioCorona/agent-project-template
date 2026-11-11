@@ -55,9 +55,11 @@ def command_for(plan, adapter, executable, compaction=None):
     _, header, instructions = adapter['content'].split('---', 2)
     tools = [line.split(':', 1)[1].strip() for line in header.splitlines() if line.startswith('tools:')]
     require(len(tools) == 1 and bool(tools[0]), 'Claude adapter requires an explicit tool list')
+    # The CLI documents "Bash,Edit,Read"; strip the adapter's readable spacing.
+    tool_list = ','.join(name.strip() for name in tools[0].split(',') if name.strip())
     command = [executable, '--print', '--output-format', 'stream-json', '--verbose',
                '--permission-mode', 'manual', '--permission-prompts', 'none',
-               '--tools', tools[0], '--append-system-prompt', instructions.strip() + preservation]
+               '--tools', tool_list, '--append-system-prompt', instructions.strip() + preservation]
     if requested['model'] is not None:
         command += ['--model', requested['model'], '--effort', requested['effort']]
     return command + (compaction['native_args'] if compaction else [])

@@ -375,7 +375,7 @@ class LauncherTests(unittest.TestCase):
             self.assertIn('high', ' '.join(command))
             self.assertFalse(any('bypass' in argument or 'skip-permissions' in argument for argument in command))
             if provider == 'claude':
-                self.assertEqual(command[command.index('--tools') + 1], 'Read, Bash')
+                self.assertEqual(command[command.index('--tools') + 1], 'Read,Bash')
 
     def test_cli_fake_codex_launch_and_persisted_observation(self):
         # Exercise public commands across independent controller processes.
