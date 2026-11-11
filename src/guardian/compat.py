@@ -290,6 +290,10 @@ class PipeReader:
     `read(timeout)` returns `(stream, data, chunk)` tuples; an empty chunk marks EOF, after
     which the stream is closed and dropped. POSIX multiplexes with selectors; Windows uses
     one blocking reader thread per pipe because selectors cannot wait on pipe handles.
+
+    Ordering rule for owners: stop the child before closing a registered stream. On Windows
+    the C runtime serializes `_read` and `_close` on one descriptor, so closing a pipe whose
+    reader thread is blocked waits until the child writes or exits.
     """
 
     CHUNK = 8192

@@ -73,8 +73,7 @@ class CodexQuotaReader:
             send(dict(id=2, method='account/rateLimits/read'))
             return normalize_codex(receive(2), time.time_ns())
         finally:
-            for stream in (process.stdin, process.stdout):
-                if not stream.closed:
-                    stream.close()
+            if not process.stdin.closed:
+                process.stdin.close()
+            compat.stop_tree(process)  # Before closing stdout; see compat.PipeReader.
             reader.close()
-            compat.stop_tree(process)

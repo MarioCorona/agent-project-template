@@ -1,9 +1,9 @@
 # Claude Code Host Bridge Proposal
 
-- Status: Draft
+- Status: Accepted design baseline
 - Design version: 1
 - Date: 2026-11-11
-- Acceptance: none. This document proposes; it does not authorize implementation, model invocations, or changes to shared provider configuration.
+- Acceptance: the user resolved the open decisions on 2026-11-11 by selecting the recommended option for each (section 7) and authorized implementation in the planned increments. Acceptance does not authorize live model invocations; each live validation needs its own explicit authorization. No independent audit is claimed.
 - Related designs: [Guardian v1](guardian-proposal.md) (section 2, "integrate host observation and cancellation separately for each supported runtime"), [quota/context checkpoints](guardian-quota-checkpoint-proposal.md), the implemented [Codex App Server adapter](../codex-host-adapter.md), and the [Claude exec live validation](../claude-exec-live-validation.md).
 - Scope: a counted, opt-in host transport for Claude Code specialists that gives the guardian the same observation, interruption, compaction, and quota signals it already has for Codex, within the documented Claude Code stream protocol.
 - Non-goals: nested delegation, answering permission prompts on the model's behalf, resuming prior conversations, replacing the default `exec` transport, or any dependency on undocumented wire formats.
@@ -180,13 +180,17 @@ Live validation, each a separately authorized single invocation recorded like th
 
 Acceptance of the design requires the fake coverage and V1; V2 to V4 gate the corresponding features individually.
 
-## 7. Open Decisions
+## 7. Decisions
 
-1. **Dependency policy.** Keep the stdlib-only stdio host (recommended: no new dependency, mirrors Codex, every mechanism documented), or add an optional `claude-agent-sdk` adapter to obtain `interrupt()` on all platforms and `get_context_usage()`. The SDK adapter could be a later opt-in increment without changing this design's contracts.
-2. **Quota ingestion.** Enable `claude-stream` monitor samples by default when the host transport is used, or require the explicit binding (recommended, consistent with the opt-in monitor).
-3. **Turn and cost bounds.** Adopt `max_turns` 64 as the default and leave `max_budget_usd` unset, or require projects to set both explicitly in `PROJECT_CONFIG.md`.
-4. **Occupancy estimate.** Record the prompt-size estimate as `occupancy_estimate` for diagnostics only, or omit it entirely to avoid any reading of it as a measurement.
-5. **Transport naming.** `host` with `app-server` alias, or keep provider-specific names (`app-server`, `claude-stream`).
+Resolved on 2026-11-11; the user selected the recommended option in each case.
+
+| # | Question | Decision | Rationale |
+| --- | --- | --- | --- |
+| 1 | Dependency policy | Stdlib-only stdio host. An optional `claude-agent-sdk` adapter remains a possible later increment with the same contracts. | No new dependency, mirrors the Codex adapter, every mechanism used is documented. |
+| 2 | Quota ingestion | Only through an explicit `claude-stream` monitor binding. | Consistent with the opt-in monitor; the host transport alone must not change account gating. |
+| 3 | Turn and cost bounds | `max_turns` defaults to 64; `max_budget_usd` is unset unless a profile sets it. | A turn cap stops loops without inventing a cost model; the USD cap is an estimate and stays explicit. |
+| 4 | Occupancy estimate | Omitted. The host records capacity (`contextWindow`) and leaves occupancy null until a validated source exists. | Avoids any reading of a prompt-size inference as a measurement. |
+| 5 | Transport naming | `host`, dispatched by provider; `app-server` kept as the Codex alias. | One operator-facing name; existing commands keep working. |
 
 ## 8. Implementation Plan
 
@@ -211,3 +215,4 @@ Each step is a separate conventional commit with doc updates, following the repo
 | Version | Date | Decision | Scope |
 | --- | --- | --- | --- |
 | 1 | 2026-11-11 | Draft submitted for user review | Claude Code host transport over documented stream-json mechanisms; interruption, compaction observation, quota ingestion, bounds, and verification plan |
+| 1 | 2026-11-11 | User resolved the five open decisions with the recommended options and accepted the baseline | Section 7 recorded; implementation proceeds by the section 8 increments |

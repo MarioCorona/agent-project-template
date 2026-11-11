@@ -374,8 +374,9 @@ class CodexAppServer:
         self.ready = False
         self.unusable = True
         if self.process is not None:
-            for stream in (self.process.stdin, self.process.stdout):
-                if stream and not stream.closed:
-                    stream.close()
+            # Close stdin first (end of input), stop the tree, and only then close stdout:
+            # on Windows closing a pipe with a blocked reader thread waits for the child.
+            if self.process.stdin and not self.process.stdin.closed:
+                self.process.stdin.close()
             compat.stop_tree(self.process, own_group=self.own_process_group)
         self.reader.close()
