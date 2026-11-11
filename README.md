@@ -54,6 +54,10 @@ python3 scripts/initialize_project.py apply --target /path/to/project
 
 Partial answers persist across sessions. Repeated clean runs preserve identical content. Existing differing files are retained and reported for reconciliation. See the [CLI guide](rules/bootstrap-cli.md) for answer types, conditional questions, runtime profiles, and exit codes. The [example answers](examples/bootstrap-answers.json) are illustrative, not defaults or authorization.
 
+## Operating a Consuming Project
+
+The [coordinator workflow guide](docs/coordinator-workflow.md) describes how a Claude Code session opened inside an initialized project runs the design-first cycle: briefs and assignments, `plan-runtime`/`launch`/`confirm-progress`/`accept-completion`, evidence and write scopes, failure modes, budgets, and a worked example.
+
 ## Guardian Controller
 
 Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. Initialization does not yet install or enable live guardian supervision in consuming projects.
