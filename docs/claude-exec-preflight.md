@@ -35,6 +35,16 @@ The live path consumes a durable attempt marker before any provider activity, re
 
 After execution it saves `EXEC_TRIAL_RESULT.json` with the launcher observation, whether the child process tree is gone, and whether the generated fixture is byte-identical apart from the declared report. `COMPLETED` verifies this invocation's inference path only. The handoff remains unaccepted until a coordinator confirms the report evidence through `confirm-progress` and `accept-completion`; no design approval is inferred. Occupied context, compaction behavior, and cancellation under live pressure are not established by this smoke trial.
 
+## Findings From the First Live Attempt
+
+The [2026-11-11 Windows attempt](claude-exec-live-validation.md) was interrupted at the 60-second bound without a provider result. It verified the Windows transport path but exposed three conditions any future authorized attempt must handle:
+
+1. **Workspace trust gates project permissions.** Claude Code ignores `.claude/settings.json` `permissions.allow` entries until the workspace trust dialog is accepted, so the fixture's write rules were discarded and the report `Write` was denied. The preflight now reports `workspace_trusted` from `~/.claude.json`; `false` means the current launcher configuration cannot write the report. Options: pass the write authorization on the command line (`--allowedTools`, derived from the assignment's declared evidence paths) so it does not depend on trust, or trust the fixture directory explicitly before launching. Neither is implemented in the launcher yet.
+2. **User-level MCP servers attach to the specialist.** `--tools` limits built-ins only; the operator's personal connectors were loaded. Add `--strict-mcp-config` to the exec command before the next attempt.
+3. **A denied write does not end the turn.** The model kept working until the launcher's deadline. Keep the bound short and treat `run_timeout` after a `permission_denied` event as a configuration failure, not provider slowness.
+
+The stream also carries `rate_limit_event` entries with seven-day utilization, a candidate for the monitor's external quota binding.
+
 ## Platform Note
 
-The harness runs on Linux and Windows. On Windows it exercises the `compat` path end to end with a real provider: `PATHEXT`/`.exe` resolution, threaded pipe reading, and `taskkill` tree cleanup. Results belong in a dated `*-live-validation.md` record; until one exists, live Claude execution remains unverified on every platform.
+The harness runs on Linux and Windows. On Windows it exercises the `compat` path end to end with a real provider: `PATHEXT`/`.exe` resolution, threaded pipe reading, and `taskkill` tree cleanup; the first live attempt confirmed those mechanics. Successful Claude inference through the launcher remains unverified on every platform.

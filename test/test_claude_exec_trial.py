@@ -66,6 +66,7 @@ class ClaudeExecTrialTests(unittest.TestCase):
         self.assertEqual(result['execution']['confirmed']['model'], 'fake-model')
         self.assertEqual(result['execution']['final_evidence'][0]['path'], REPORT)
         self.assertEqual(result['preflight']['logged_in'], True)
+        self.assertIn(result['preflight']['workspace_trusted'], (False, None))  # Fresh fixtures are never trusted.
         self.assertNotIn('email', json.dumps(result['preflight']))
         self.assertIn('CLAUDECODE', result['stripped_environment'])
         self.assertFalse(result['child_process_alive'])

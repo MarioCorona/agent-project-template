@@ -50,14 +50,35 @@ def inventory(root):
             not any(part in {'.git', '.agent-runtime'} for part in p.relative_to(root).parts)}
 
 
-def claude_preflight(executable):
-    """Local, non-model checks: CLI version and login state. No quota API exists for Claude."""
+def workspace_trusted(target):
+    """Whether Claude Code has recorded trust for `target`; project permission rules are ignored otherwise."""
+    config = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / '.claude.json'
+    if not config.is_file():
+        config = Path.home() / '.claude.json'
+    try:
+        projects = json.loads(config.read_text(encoding='utf-8')).get('projects', {})
+    except (OSError, ValueError):
+        return None
+    wanted = Path(target).resolve()
+    for key, value in projects.items():
+        try:
+            same = Path(key).resolve() == wanted
+        except OSError:
+            same = False
+        if same and isinstance(value, dict):
+            return bool(value.get('hasTrustDialogAccepted'))
+    return False
+
+
+def claude_preflight(executable, target=None):
+    """Local, non-model checks: CLI version, login state, workspace trust. No quota API exists for Claude."""
     def run(*args):
         return subprocess.run(compat.resolve_command([executable, *args]), capture_output=True, text=True, timeout=20)
     version = run('--version')
     status = run('auth', 'status')
     report = dict(version=version.stdout.strip()[:64] if version.returncode == 0 else None,
-                  logged_in=None, auth_method=None, subscription_type=None, quota_api='UNAVAILABLE')
+                  logged_in=None, auth_method=None, subscription_type=None, quota_api='UNAVAILABLE',
+                  workspace_trusted=workspace_trusted(target) if target is not None else None)
     if status.returncode == 0:
         try:
             data = json.loads(status.stdout)
@@ -149,7 +170,7 @@ def run_live(target, executable='claude'):
         # Consume the explicit attempt before any provider operation; no automatic retry.
         with (runtime / 'exec-trial-attempt.json').open('x') as marker:
             marker.write(json.dumps({'attempts': 1, 'authorized_seconds': manifest['seconds'], 'live_opt_in': True}))
-        before = claude_preflight(executable)
+        before = claude_preflight(executable, target)
         (runtime / 'exec-trial-preflight.json').write_text(json.dumps(before, indent=2))
         require(before['version'] and before['logged_in'] is True, 'Claude CLI preflight failed; no model launched')
         stripped = nested_session_environment()
