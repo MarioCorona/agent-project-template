@@ -1,0 +1,52 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repo is
+
+A template repository, not an application. It ships (1) reusable agent role instructions and adapter templates for Codex and Claude Code, (2) a project initializer that stamps those templates into a *consuming* project, and (3) the "guardian" — a Python (stdlib-only, 3.11+) local supervision layer that routes, launches, monitors, checkpoints, and recovers model-driven specialist runs. `AGENTS.md` (repo root) is the authoritative maintenance policy for this repo; read it first. Key rules from it: communicate with the user in Spanish by default, write all docs in English, use lowercase directory names, commit and push are pre-authorized, and never copy the root `AGENTS.md` into generated output (`templates/AGENTS.md` is the consuming-project version).
+
+## Commands
+
+Run everything from the repo root (tests import `src.guardian` and `scripts.*` as packages, so `python -m unittest test.test_x` from elsewhere or by dotted name of a file fails to import).
+
+```sh
+python3 scripts/validate_adapters.py              # static check of agents/ vs templates/.claude + .codex adapters
+python3 -m unittest discover -s test -v           # full suite (fake executables; no model calls)
+python3 -m unittest discover -s test -p "test_guardian_routing.py" -v   # one file
+python3 -m unittest discover -s test -p "test_guardian_routing.py" -k <name> -v   # one test
+
+python3 scripts/initialize_project.py inspect|configure|apply --target <dir> [--dry-run]
+python3 scripts/guardian.py --help                # guardian CLI (many subcommands)
+```
+
+**Platforms:** the guardian runs on Linux and Windows with native Python. Everything OS-specific (process-tree stop, pipe reading, file lock, boot-scoped clock, console interrupt, executable resolution) lives in `src/guardian/compat.py` — add platform branches there, never inline `os.name` checks in the supervision modules. Tests write fake CLIs through `test/fakes.py` (`fake_executable`, `process_alive`, `requires_symlinks`), which also pins `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_NOSYSTEM` so a developer's global gitignore cannot break checkpoint commits. Symlink tests skip when the host cannot create symlinks.
+
+`scripts/validate_codex_*.py` and `guardian.py launch`/`probe-codex-host` invoke real Codex and can spend paid model quota; do not run them casually. Automated tests use fake executables instead.
+
+## Architecture
+
+**Content layers (mostly Markdown/TOML):**
+- `agents/` — provider-neutral contract (`README.md`) plus six role files (hld-architect, hld-auditor, lld-architect, lld-auditor, implementer, tester) and `guardian.md`/`runtime-policy.md`. Roles must stay independent of provider launch settings and consuming-project tech choices.
+- `templates/` — files copied into consuming projects, including per-runtime adapters (`.claude/agents/*.md`, `.codex/agents/*.toml`) and optional `templates/guardian/` adapters. `validate_adapters.py` enforces that adapters match `agents/`; changing a role usually means updating the role file, both adapters, and re-running it.
+- `rules/` — workflow rules (documentation/HLD/LLD/ADR/audit conventions, initialization flow, bootstrap CLI, runtime adapters). Normative contracts have a single owning location; cite rather than duplicate.
+- `docs/` — guardian user guides plus `docs/design/` proposals, and `*-live-validation.md` records of real-runtime trials. Docs deliberately distinguish confirmed facts from unverified claims (e.g. Claude Code execution and native named-agent discovery are still unverified) — preserve that honesty when editing.
+- `examples/` — illustrative only (policies, answers); not defaults or authorization.
+
+**Initializer (`scripts/initialize_project.py`):** agent asks questions, CLI persists confirmed English answers into the consuming project's `PROJECT_CONFIG.md`, then `apply` generates files without overwriting differing existing ones (reported for reconciliation). Idempotent.
+
+**Guardian (`src/guardian/`, CLI `scripts/guardian.py`):** layered, each module building on the previous:
+- `controller.py` — SQLite-backed task/assignment/handoff state; process success never auto-accepts work, coordinator must confirm evidence and accept criteria.
+- `routing.py` — authorized runtime planner: project profiles, per-task selection, bounded escalation, atomic reservations producing immutable plans.
+- `launcher.py` — foreground process supervisor executing a *reserved* plan (heartbeats, timeouts, cancellation, token-usage capture, evidence hashing). `launch` spends real model budget.
+- `quota.py`, `quota_reader.py`, `monitor.py`, `checkpoint.py` — opt-in quota/context monitoring, admission gates, resumable state (`docs/operations/guardian/RESUME.md` in consuming projects), and authorized commit/push preservation.
+- `compaction.py`, `recovery.py` — opt-in context compaction and bounded fresh-context recovery (one counted recovery, work budgets unchanged).
+- `codex_host.py`, `preflight.py` — optional Codex App Server adapter (native thread/turn events, bounded interruption).
+
+Tests in `test/` mirror these modules; `test_guardian_lifecycle.py` ties them together with fake models and real local Git remotes.
+
+## Conventions
+
+- Commits: Conventional Commits, scope `guardian`, `docs`, etc. (e.g. `feat(guardian): ...`, `test(guardian): ...`). History shows small, single-purpose commits, each paired with doc/validation updates.
+- When touching guardian behavior, update the matching `docs/guardian-*.md` and the README paragraph; the README is the index of what is implemented vs. unverified.
+- Do not initialize this repo as a consuming project or assume a watchdog is running because the operational-recovery instructions exist; if `docs/operations/guardian/RESUME.md` is present, reconcile it before resuming.
