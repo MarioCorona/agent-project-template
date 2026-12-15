@@ -2,6 +2,12 @@
 
 Use lowercase names for all project directories. Write all documentation in English. Distinguish confirmed facts from assumptions and open decisions. Adapt templates to the project and explain when a section is not applicable rather than inventing content.
 
+## Requirements
+
+Use `docs/design/requirements.md` for elicited requirements. Give each requirement a stable `REQ-NNN` identifier that is never reused or renumbered, with its statement, source decision, acceptance criterion, priority, and status. Keep requirements atomic, testable, and free of solution design; designs cite them instead of restating them. Record assumptions, deferred decisions, and open questions in their own sections rather than inside requirement text.
+
+The document uses the same statuses as designs and follows the configured HLD approval authority, because it governs that design's inputs. A substantive requirement change returns dependent designs to `Draft` and requires reassessing affected LLDs, implementation, and tests.
+
 ## Design
 
 Use `docs/design/HLD.md` for the overall design and `docs/design/lld/` for detailed designs. Use stable identifiers such as `LLD-01-authentication.md`; do not renumber existing documents when adding new ones. Each LLD references the HLD sections it develops and related LLDs and ADRs.

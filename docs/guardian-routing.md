@@ -4,7 +4,7 @@ This increment adds [guardian instructions](../agents/guardian.md), optional pro
 
 ## Project Authority
 
-Keep the approved routing policy in the optional `guardian_routing` answer inside the authoritative `PROJECT_CONFIG.md` block. The initializer accepts and validates that object through `configure`; unrelated projects do not need to supply it. Existing `runtime_settings` remain the static six-role installation preferences. A routed per-task plan is a separate requested configuration and does not silently replace those installed settings.
+Keep the approved routing policy in the optional `guardian_routing` answer inside the authoritative `PROJECT_CONFIG.md` block. The initializer accepts and validates that object through `configure`; unrelated projects do not need to supply it. Existing `runtime_settings` remain the static per-role installation preferences. A routed per-task plan is a separate requested configuration and does not silently replace those installed settings.
 
 After initializing the controller ledger with a project-approved resource policy:
 
@@ -22,7 +22,7 @@ See the [illustrative policy](../examples/guardian/routing.json). Its model name
 
 - `v`: policy schema version 1.
 - `profiles`: named provider, model, effort, declared level, and audit eligibility. Null model and effort inherit both host settings; explicit profiles supply both as nonempty strings.
-- `routes`: default profile for each of the six specialists and the guardian, with optional `routine` and `complex` task-class choices. The coordinator declares task class; the planner does not infer complexity from file length or repeated failures.
+- `routes`: default profile for each specialist and the guardian, with optional `routine` and `complex` task-class choices. A route for `requirements-analyst` records its preferred settings for an interactive session; it does not make a non-interactive launch able to interview the user. The coordinator declares task class; the planner does not infer complexity from file length or repeated failures.
 - `escalations`: explicitly authorized transitions to a higher declared profile level.
 - `fallbacks`: explicitly authorized alternatives when a trusted host reports the selected profile unavailable.
 - `max_escalations_per_work_item`: persisted work-lineage limit, counted across roles and attempts.
@@ -55,7 +55,7 @@ The launcher must load the definition in a task-scoped context, enforce existing
 
 The [foreground launcher](guardian-launcher.md) now consumes these plans through fresh CLI processes and task-scoped instruction arguments. It does not install named native agents. The coordinator must verify design revisions and write ownership before invoking it; observed runtime settings can remain unknown. Immutable plans and separate execution observations retain their distinct meanings.
 
-Optional guardian wrapper templates live under `templates/guardian/`, separate from the six default specialist adapters. The initializer copies the guardian Markdown instructions with the other shared role documents but does not install its optional native wrappers or the controller automatically. Render them through an explicitly reserved guardian plan when integrating the host.
+Optional guardian wrapper templates live under `templates/guardian/`, separate from the default specialist adapters. The initializer copies the guardian Markdown instructions with the other shared role documents but does not install its optional native wrappers or the controller automatically. Render them through an explicitly reserved guardian plan when integrating the host.
 
 ## Bounded Diagnosis
 

@@ -16,6 +16,7 @@
 
 - `src/`: application source code.
 - `test/`: project tests.
+- `docs/design/requirements.md`: elicited requirements with stable identifiers.
 - `docs/design/HLD.md`: overall design.
 - `docs/design/lld/`: detailed designs.
 - `docs/design/adr/`: architecture decision records.

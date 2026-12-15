@@ -7,7 +7,8 @@ from pathlib import Path
 from .controller import TERMINAL, encoded, require, text
 
 
-SPECIALISTS = {'hld-architect', 'hld-auditor', 'lld-architect', 'lld-auditor', 'implementer', 'tester'}
+SPECIALISTS = {'requirements-analyst', 'requirements-auditor', 'hld-architect', 'hld-auditor',
+               'lld-architect', 'lld-auditor', 'implementer', 'tester'}
 ROUTED_ROLES = SPECIALISTS | {'guardian'}
 TASK_CLASSES = {'default', 'routine', 'complex'}
 AUDITORS = {'hld-auditor', 'lld-auditor'}
@@ -32,7 +33,7 @@ def validate_policy(policy):
             text(profile['model'], 'model'); text(profile['effort'], 'effort')
             require(profile['model'] != 'inherit', 'Use null settings for inheritance')
     routes = policy['routes']
-    require(isinstance(routes, dict) and set(routes) == ROUTED_ROLES, 'Routes must cover six specialists and guardian')
+    require(isinstance(routes, dict) and set(routes) == ROUTED_ROLES, 'Routes must cover every specialist and guardian')
     for role, choices in routes.items():
         require(isinstance(choices, dict) and 'default' in choices and set(choices) <= TASK_CLASSES, 'Invalid task-class routes')
         for choice in choices.values():

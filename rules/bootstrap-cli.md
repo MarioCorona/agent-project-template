@@ -37,9 +37,9 @@ python3 scripts/initialize_project.py apply --target /path/to/project
 
 Apply requires complete applicable configuration. The dry run plans file operations without writing. Apply creates missing directories and files and classifies existing files as `unchanged` or `preserve`; it never replaces a differing project file. Destination symlinks and file/directory collisions are rejected during preflight, before generation. This is an initializer, not a transactional deployment system; an unexpected I/O failure may leave safely created files that a later run can inspect and complete.
 
-The generated HLD remains `Draft`. Purpose, scope, technologies, and completion requirements are populated where confirmed; architecture, setup details, and other unmade design decisions remain explicitly unfinished. Individual LLDs, ADRs, and audit reports are not fabricated. Their reusable templates are copied as templates, not approved records.
+The generated requirements document and HLD remain `Draft`; the requirements document carries the configured purpose and scope and no elicited requirement. Purpose, scope, technologies, and completion requirements are populated where confirmed; architecture, setup details, and other unmade design decisions remain explicitly unfinished. Individual LLDs, ADRs, and audit reports are not fabricated. Their reusable templates are copied as templates, not approved records.
 
-Install only the selected native tool adapters. `inherit` leaves their template model behavior unchanged. For `explicit`, provide `runtime_settings` keyed by provider, then each of the six role names, with nonempty `model` and `effort` strings. Omit unknown nested settings until confirmed; apply waits until each selected role has both. Use provider-supported choices checked in the target host. The CLI validates structure and renders strings safely; it does not establish model availability or account access.
+Install only the selected native tool adapters. `inherit` leaves their template model behavior unchanged. For `explicit`, provide `runtime_settings` keyed by provider, then each of the eight role names, with nonempty `model` and `effort` strings. Omit unknown nested settings until confirmed; apply waits until each selected role has both. Use provider-supported choices checked in the target host. The CLI validates structure and renders strings safely; it does not establish model availability or account access.
 
 The adapter validator is copied to the project. For example:
 
@@ -47,7 +47,7 @@ The adapter validator is copied to the project. For example:
 python3 /path/to/project/scripts/validate_adapters.py --project /path/to/project --providers codex claude
 ```
 
-Use only the selected providers after `--providers`. An empty selection checks shared role files without expecting native adapters. Additional project agents may coexist with the six required roles.
+Use only the selected providers after `--providers`. An empty selection checks shared role files without expecting native adapters. Additional project agents may coexist with the required roles.
 
 ## 4. Reconcile and Resume
 

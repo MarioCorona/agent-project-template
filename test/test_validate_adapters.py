@@ -5,7 +5,7 @@ import shutil
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.validate_adapters import validate
+from scripts.validate_adapters import ROLES, validate
 
 
 class AdapterValidationTests(unittest.TestCase):
@@ -22,11 +22,11 @@ class AdapterValidationTests(unittest.TestCase):
         return validate(self.root, self.root / "docs/agents", project=True)
 
     def test_complete_generated_project(self):
-        self.assertEqual(self.check(), 12)
+        self.assertEqual(self.check(), len(ROLES) * 2)
 
     def test_missing_adapter(self):
         (self.root / ".codex/agents/tester.toml").unlink()
-        with self.assertRaisesRegex(ValueError, "expected six roles"):
+        with self.assertRaisesRegex(ValueError, "expected every required role"):
             self.check()
 
     def test_missing_shared_role(self):

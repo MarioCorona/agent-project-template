@@ -8,7 +8,7 @@
 
 ## 2. Requirements and Constraints
 
-<Identify functional and measurable quality requirements, applicable domain rules, assumptions, and technical or operational constraints. Assign stable references for traceability.>
+<Cite the approved requirement identifiers from docs/design/requirements.md that this design develops, with applicable domain rules, assumptions, and technical or operational constraints. Do not restate or silently amend an owned requirement; route corrections to the requirements-analyst. Assign stable references for traceability.>
 
 ## 3. Context and Architecture
 

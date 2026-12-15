@@ -24,6 +24,14 @@
     }
   },
   "routes": {
+    "requirements-analyst": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
+    "requirements-auditor": {
+      "default": "standard",
+      "complex": "deep-review"
+    },
     "hld-architect": {
       "default": "standard",
       "complex": "deep-review"

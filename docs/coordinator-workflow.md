@@ -9,7 +9,7 @@ Status of the mechanisms used here: the `exec` transport is verified live on Win
 | Session | Where | Role |
 | --- | --- | --- |
 | Project session | Claude Code opened in the project root | **Coordinator**: prepares tasks, launches specialists, reads their outputs, records verification and approval evidence, commits per policy. Never implements the delegated work itself while a specialist owns it. |
-| Specialist process | `claude -p` child started by `guardian.py launch` | One bounded role (`hld-architect`, `hld-auditor`, `lld-architect`, `lld-auditor`, `implementer`, `tester`, or `guardian`) with the role instructions, write access only to declared paths, no permission prompts, no MCP servers, one turn. |
+| Specialist process | `claude -p` child started by `guardian.py launch` | One bounded role (`requirements-auditor`, `hld-architect`, `hld-auditor`, `lld-architect`, `lld-auditor`, `implementer`, `tester`, or `guardian`) with the role instructions, write access only to declared paths, no permission prompts, no MCP servers, one turn. `requirements-analyst` is the exception: its interview needs the user, so the coordinator session adopts that role instead of launching a child, which can only queue questions. |
 
 Both run on the same account. The project's cost policy decides concurrency; the example project allows one specialist at a time.
 
@@ -36,7 +36,9 @@ Keep task briefs and assignment files in the repository so they are reviewable, 
 
 | Step | Role | Reads | Produces (`--evidence`) | Write scope | Gate before the next step |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `hld-architect` | ticket brief, `AGENTS.md`, `docs/agents/*`, existing code and docs | `docs/design/HLD-<feature>.md` (or a section of `docs/design/HLD.md`) | none beyond evidence | coordinator inspects the document |
+| 1a | `requirements-analyst` (in the coordinator session) | ticket brief, `AGENTS.md`, `docs/agents/*`, `PROJECT_CONFIG.md`, current requirements | `docs/design/requirements.md` | that file | every in-scope area has an acceptance criterion; one question asked per turn |
+| 1b | `requirements-auditor` | the exact requirements revision | `docs/audits/AUDIT-<nnn>-<feature>-requirements.md` | none | audit `PASS` with no open required findings, then the configured HLD authority approves the requirements |
+| 1 | `hld-architect` | approved requirements, ticket brief, `AGENTS.md`, `docs/agents/*`, existing code and docs | `docs/design/HLD-<feature>.md` (or a section of `docs/design/HLD.md`) | none beyond evidence | coordinator inspects the document |
 | 2 | `hld-auditor` | the exact HLD revision | `docs/audits/AUDIT-<nnn>-<feature>-hld.md` | none | audit `PASS` with no open required findings |
 | 3 | configured HLD authority (`user` in the example) | audit + HLD | approval recorded in the HLD status block (authority, date, revision hash, audit ID) | — | `Approved` |
 | 4 | `lld-architect` | approved HLD | `docs/design/lld/LLD-<nn>-<feature>.md`, ADRs if needed | none | coordinator inspects |

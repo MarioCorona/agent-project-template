@@ -2,7 +2,7 @@
 
 ## Shared Instructions
 
-The six specialist roles have project-scoped adapter templates in `templates/.codex/agents/` and `templates/.claude/agents/`. Both providers refer to the same role bodies, copied from `agents/` to the initialized project's `docs/agents/`. The coordinating session is the parent, not a seventh specialist adapter.
+The eight specialist roles have project-scoped adapter templates in `templates/.codex/agents/` and `templates/.claude/agents/`. Both providers refer to the same role bodies, copied from `agents/` to the initialized project's `docs/agents/`. The coordinating session is the parent, not an additional specialist adapter. `requirements-analyst` needs an interactive user channel; a bounded non-interactive child can prepare and queue its questions but cannot conduct the interview.
 
 Adapters supply role discovery metadata and a shared entry instruction. They do not grant approval, enable recursive delegation, or override filesystem permissions. They do not install a CLI or establish account access.
 
@@ -14,13 +14,13 @@ After the shared project files exist, copy only the selected providers' adapter 
 
 ### Codex
 
-Copy the six TOML files into `.codex/agents/`. Each defines `name`, `description`, and `developer_instructions`. Model and reasoning settings are omitted in the template so the host resolves them from its session or configured agent defaults. If selecting an explicit model, set supported `model` and `model_reasoning_effort` together and record the choice. Do not insert an `inherit` model identifier.
+Copy the TOML files into `.codex/agents/`. Each defines `name`, `description`, and `developer_instructions`. Model and reasoning settings are omitted in the template so the host resolves them from its session or configured agent defaults. If selecting an explicit model, set supported `model` and `model_reasoning_effort` together and record the choice. Do not insert an `inherit` model identifier.
 
 Do not overwrite `.codex/config.toml` or alter parent sandbox and approval settings. Custom role instructions express write boundaries but do not create isolated filesystem permissions. Use a fresh independent context for an audit.
 
 ### Claude Code
 
-Copy the six Markdown wrappers into `.claude/agents/`. Keep canonical role instructions in `docs/agents/`; do not duplicate the role bodies or rely on a symlink. Headers set `name`, `description`, tools, and `model: inherit`. Effort is omitted for session inheritance. Replace model and effort only with confirmed supported choices when the project selects an explicit profile.
+Copy the Markdown wrappers into `.claude/agents/`. Keep canonical role instructions in `docs/agents/`; do not duplicate the role bodies or rely on a symlink. Headers set `name`, `description`, tools, and `model: inherit`. Effort is omitted for session inheritance. Replace model and effort only with confirmed supported choices when the project selects an explicit profile.
 
 The tool list excludes further delegation. Auditors can write reports but do not receive the Edit tool. This does not make Write or Bash a path-level permission boundary; assigned ownership still applies.
 
@@ -35,7 +35,7 @@ python3 scripts/validate_adapters.py
 python3 -m unittest discover -s test -v
 ```
 
-For an initialized project, run the validator with `--project /path/to/project --providers codex claude`, selecting only the tools actually used. Omit `--providers` to check both; pass it without values for manual handoffs. It checks the six required roles per selected provider, TOML parsing, generated flat scalar frontmatter, shared references, and matching entry instructions when both providers are selected. It permits additional project role files. It is not a general YAML parser, account check, or host-discovery test.
+For an initialized project, run the validator with `--project /path/to/project --providers codex claude`, selecting only the tools actually used. Omit `--providers` to check both; pass it without values for manual handoffs. It checks every required role per selected provider, TOML parsing, generated flat scalar frontmatter, shared references, and matching entry instructions when both providers are selected. It permits additional project role files. It is not a general YAML parser, account check, or host-discovery test.
 
 The official Claude directory check is `claude plugin validate --strict --json .claude/agents`. Inspect the returned coverage and use a disposable malformed-file control before claiming it actually validated the agents. A success exit with an empty inventory is insufficient evidence.
 

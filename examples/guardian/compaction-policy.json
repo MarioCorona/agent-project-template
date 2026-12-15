@@ -2,6 +2,8 @@
   "v": 1,
   "occupied_percent": {
     "coordinator": 70,
+    "requirements-analyst": 75,
+    "requirements-auditor": 75,
     "hld-architect": 75,
     "hld-auditor": 75,
     "lld-architect": 75,

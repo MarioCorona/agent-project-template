@@ -9,6 +9,7 @@ import tomllib
 
 
 ROLES = {
+    "requirements-analyst", "requirements-auditor",
     "hld-architect", "hld-auditor", "lld-architect", "lld-auditor",
     "implementer", "tester",
 }
@@ -49,7 +50,7 @@ def validate(target, shared, project=False, providers=None):
     for provider in providers:
         directory, suffix = directories[provider]
         actual = {p.stem for p in directory.glob(f"*{suffix}")}
-        require(ROLES <= actual if project else actual == ROLES, f"{directory}: expected six roles; found {sorted(actual)}")
+        require(ROLES <= actual if project else actual == ROLES, f"{directory}: expected every required role; found {sorted(actual)}")
     for name in ("README.md", "runtime-policy.md"):
         require((shared / name).is_file(), f"missing shared instructions: {shared / name}")
     for role in sorted(ROLES):

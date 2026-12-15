@@ -17,6 +17,6 @@
   "push_policy": "Do not push without an explicit project instruction.",
   "native_tools": ["codex", "claude"],
   "runtime_profile": "inherit",
-  "delegation_scope": "Coordinator may delegate bounded tasks to the six specialist roles; no recursive delegation.",
+  "delegation_scope": "Coordinator may delegate bounded tasks to the specialist roles; no recursive delegation.",
   "cost_policy": "Use existing session settings; ask before incurring a new paid service commitment."
 }

@@ -35,7 +35,7 @@ QUESTIONS = {
     'push_policy': 'When may the coordinator push?',
     'native_tools': 'Which native tools will be used: codex, claude, both, or an empty list for manual handoffs?',
     'runtime_profile': 'Should native agents inherit parent settings or use explicit per-role settings?',
-    'runtime_settings': 'What model and effort should each selected provider use for each of the six roles?',
+    'runtime_settings': 'What model and effort should each selected provider use for each role?',
     'delegation_scope': 'What delegation is authorized?',
     'cost_policy': 'What cost limits and runtime escalation authority apply?',
     'guardian_routing': 'Which runtime profile catalog, task routes, and escalation limits are authorized for the optional guardian?',
@@ -220,7 +220,7 @@ def text_list(items):
 def render_files(answers):
     files = {}
     template = REPOSITORY / 'templates'
-    for relative in ('AGENTS.md', 'README.md', 'docs/design/HLD.md', 'docs/design/lld/LLD-TEMPLATE.md', 'docs/design/adr/ADR-TEMPLATE.md', 'docs/audits/AUDIT-TEMPLATE.md', 'docs/agents/TASK-TEMPLATE.md', 'docs/testing/README.md'):
+    for relative in ('AGENTS.md', 'README.md', 'docs/design/requirements.md', 'docs/design/HLD.md', 'docs/design/lld/LLD-TEMPLATE.md', 'docs/design/adr/ADR-TEMPLATE.md', 'docs/audits/AUDIT-TEMPLATE.md', 'docs/agents/TASK-TEMPLATE.md', 'docs/testing/README.md'):
         files[relative] = (template / relative).read_text(encoding='utf-8')
     for source in (REPOSITORY / 'agents').glob('*.md'):
         files['docs/agents/' + source.name] = source.read_text(encoding='utf-8')
@@ -231,6 +231,8 @@ def render_files(answers):
     readme = readme.replace('<Describe the purpose and initial scope from the confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'])
     readme = readme.replace('<Document prerequisites, setup, and run commands once technologies are selected.>', 'Selected technologies: ' + answers['technologies'] + '\n\nDeferred technology decisions: ' + answers['deferred_technologies'] + '\n\nSetup and run commands remain to be documented from the selected toolchain.')
     files['README.md'] = readme.replace('<Document the checks and commands required by PROJECT_CONFIG.md.>', text_list(answers['verification_checks']))
+    requirements = files['docs/design/requirements.md'].replace('<Project Name>', answers['name'])
+    files['docs/design/requirements.md'] = requirements.replace('<State goals, expected outcomes, scope, and explicit exclusions from confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'] + '\n\nRequirements remain to be elicited; no requirement below is confirmed by initialization.')
     hld = files['docs/design/HLD.md'].replace('<Project Name>', answers['name'])
     files['docs/design/HLD.md'] = hld.replace('<State goals, expected outcomes, scope, and explicit exclusions from confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'] + '\n\nScope exclusions and measurable outcomes remain to be designed.')
     files['docs/testing/README.md'] += '\n## Configured Completion Checks\n\n' + text_list(answers['verification_checks']) + '\n\nThese requirements are recorded, not executed by initialization. Setup details and additional checks remain to be designed.\n'

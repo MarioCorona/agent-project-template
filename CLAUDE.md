@@ -27,7 +27,7 @@ python3 scripts/guardian.py --help                # guardian CLI (many subcomman
 ## Architecture
 
 **Content layers (mostly Markdown/TOML):**
-- `agents/` — provider-neutral contract (`README.md`) plus six role files (hld-architect, hld-auditor, lld-architect, lld-auditor, implementer, tester) and `guardian.md`/`runtime-policy.md`. Roles must stay independent of provider launch settings and consuming-project tech choices.
+- `agents/` — provider-neutral contract (`README.md`) plus eight role files (requirements-analyst, requirements-auditor, hld-architect, hld-auditor, lld-architect, lld-auditor, implementer, tester) and `guardian.md`/`runtime-policy.md`. Roles must stay independent of provider launch settings and consuming-project tech choices.
 - `templates/` — files copied into consuming projects, including per-runtime adapters (`.claude/agents/*.md`, `.codex/agents/*.toml`) and optional `templates/guardian/` adapters. `validate_adapters.py` enforces that adapters match `agents/`; changing a role usually means updating the role file, both adapters, and re-running it.
 - `rules/` — workflow rules (documentation/HLD/LLD/ADR/audit conventions, initialization flow, bootstrap CLI, runtime adapters). Normative contracts have a single owning location; cite rather than duplicate.
 - `docs/` — guardian user guides plus `docs/design/` proposals, and `*-live-validation.md` records of real-runtime trials. Docs deliberately distinguish confirmed facts from unverified claims (e.g. Claude Code execution and native named-agent discovery are still unverified) — preserve that honesty when editing.

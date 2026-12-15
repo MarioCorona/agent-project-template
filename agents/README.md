@@ -1,9 +1,11 @@
 # Agents
 
-Reusable responsibilities and collaboration rules for a coordinating session and six specialist roles. This contract defines behavior; it does not claim that provider adapters or model settings have been installed. Do not launch parallel agents unless the user and host instructions authorize delegation.
+Reusable responsibilities and collaboration rules for a coordinating session and eight specialist roles. This contract defines behavior; it does not claim that provider adapters or model settings have been installed. Do not launch parallel agents unless the user and host instructions authorize delegation.
 
 ## Role Instructions
 
+- [Requirements analyst](requirements-analyst.md)
+- [Requirements auditor](requirements-auditor.md)
 - [HLD architect](hld-architect.md)
 - [HLD auditor](hld-auditor.md)
 - [LLD architect](lld-architect.md)
@@ -14,20 +16,23 @@ Reusable responsibilities and collaboration rules for a coordinating session and
 
 Read this shared contract before the assigned role. Role files refine its responsibilities without overriding shared approval, evidence, or ownership rules. These are reusable instructions, not native runtime registrations.
 
-The optional [guardian](guardian.md) diagnoses incidents and recommends bounded runtime profiles. It is separate from the six specialist adapters and does not approve their work. Its invocation must consume the configured guardian and recovery allowances; routine heartbeat processing does not invoke it.
+The optional [guardian](guardian.md) diagnoses incidents and recommends bounded runtime profiles. It is separate from the eight specialist adapters and does not approve their work. Its invocation must consume the configured guardian and recovery allowances; routine heartbeat processing does not invoke it.
 
 ## Workflow
 
-1. `hld-architect` prepares the HLD and any applicable domain rules.
-2. `hld-auditor` independently reviews the identified revision and writes an audit report.
-3. The authority configured in `PROJECT_CONFIG.md` approves the HLD, with the coordinator recording evidence.
-4. `lld-architect` develops a scoped LLD from the approved HLD.
-5. `lld-auditor` independently reviews the identified LLD revision and its dependencies.
-6. The configured authority approves the LLD, with the coordinator recording evidence.
-7. `implementer` implements the approved behavior; `tester` develops independent verification against that behavior.
-8. The coordinator checks the integrated result and applies the configured delivery and Git policies.
+1. `requirements-analyst` interviews the user one question at a time and records `docs/design/requirements.md`.
+2. `requirements-auditor` independently reviews the identified requirements revision and writes an audit report.
+3. The project's configured HLD authority approves the requirements document, since it governs the HLD's inputs, with the coordinator recording evidence.
+4. `hld-architect` prepares the HLD and any applicable domain rules from the approved requirements.
+5. `hld-auditor` independently reviews the identified revision and writes an audit report.
+6. The authority configured in `PROJECT_CONFIG.md` approves the HLD, with the coordinator recording evidence.
+7. `lld-architect` develops a scoped LLD from the approved HLD.
+8. `lld-auditor` independently reviews the identified LLD revision and its dependencies.
+9. The configured authority approves the LLD, with the coordinator recording evidence.
+10. `implementer` implements the approved behavior; `tester` develops independent verification against that behavior.
+11. The coordinator checks the integrated result and applies the configured delivery and Git policies.
 
-An audit verdict and a design approval are separate actions. User decisions already recorded in the task remain authoritative. Do not ask for the same decision again.
+An audit verdict and a design approval are separate actions. User decisions already recorded in the task remain authoritative. Do not ask for the same decision again. Only `requirements-analyst` questions the user directly, and only within its interview; every other specialist returns unresolved user-owned decisions to the coordinator.
 
 ## Roles and Ownership
 
@@ -38,13 +43,26 @@ All roles may read relevant project files. Write ownership below is the default 
 - Reads project instructions, configuration, designs, audits, and current changes.
 - Plans work, assigns bounded tasks, manages dependencies, and prevents overlapping writes.
 - Maintains `PROJECT_CONFIG.md`, project instructions, and workflow records as authorized; records design status and approval evidence without rewriting audited design content.
-- Routes design defects to architects, implementation defects to the implementer, and test defects to the tester. It does not silently change another role's output during an independent review.
+- Routes requirement defects to the requirements-analyst, design defects to architects, implementation defects to the implementer, and test defects to the tester. It does not silently change another role's output during an independent review.
 - May record agent approval only when configured authority permits it and the approval conditions below are met. It never describes delegated approval as an explicit user review.
 - Runs integration and delivery checks and handles commits and pushes under the project's saved Git policy.
 
+### requirements-analyst
+
+- Writes `docs/design/requirements.md` and no other normative document.
+- Elicits scope, behavior, acceptance criteria, priorities, constraints, and exclusions from the user by asking one specific question per turn and recording each answer before asking the next.
+- Records assumptions, deferred decisions, and open questions as such, and never invents, infers, or attributes an answer the user did not give. Without an interactive user channel it queues the pending questions and returns an incomplete result.
+- Does not design the solution, choose technologies, or edit designs, audits, code, or tests in this role.
+
+### requirements-auditor
+
+- Writes assigned reports in `docs/audits/AUDIT-NNN-<scope>.md` using the audit template.
+- Reviews the requirements document for atomic, testable, traceable requirements, measurable quality targets, coverage of the configured scope, internal consistency, and declared assumptions and open questions.
+- Does not edit the reviewed requirements, approve them, or continue the interview with the user.
+
 ### hld-architect
 
-- Writes `docs/design/HLD.md` and applicable domain-rule documents explicitly included in its assignment.
+- Writes `docs/design/HLD.md` and applicable domain-rule documents explicitly included in its assignment, developing the approved requirements rather than restating or amending them.
 - Defines scope, system boundaries, component responsibilities, major contracts, quality requirements, and design tradeoffs.
 - Creates relevant ADR proposals as assigned. An ADR proposal does not establish acceptance.
 - Does not change LLDs, audit reports, source code, or tests in this role.
@@ -88,7 +106,7 @@ The coordinator owns scheduling of shared dependency manifests, lockfiles, and r
 
 ## Design Status and Approval
 
-HLDs and LLDs use `Draft`, `In Review`, `Approved`, or `Superseded`. ADRs have their separate lifecycle in the documentation rules.
+The requirements document, HLDs, and LLDs use `Draft`, `In Review`, `Approved`, or `Superseded`. A project configures approval authority for HLDs and LLDs; the requirements document follows the configured HLD authority because it governs that design's inputs. ADRs have their separate lifecycle in the documentation rules.
 
 - Architects set `Draft` while editing and `In Review` when handing off a defined revision.
 - Auditors report `PASS`, `FAIL`, or `INCOMPLETE`. `PASS` means the stated review scope is complete and no required findings remain open. Optional suggestions are identified separately. `FAIL` means substantiated required findings remain. `INCOMPLETE` means no complete verdict can be supported, including when tools or resources prevent review completion.
@@ -103,6 +121,8 @@ Keep author and auditor in separate review contexts. If independent review is un
 
 ## Prerequisites and Design Changes
 
+- HLD work requires an approved requirements document when the project maintains one. Exploratory investigation and interview preparation may proceed before that approval; a design that claims requirement coverage may not.
+- A substantive requirements change returns dependent designs to `Draft`. Reassess affected HLD sections, LLD contracts, implementation, and tests before continuing work that relies on the changed requirement.
 - LLD work requires an approved governing HLD and any applicable approved domain rules. A separate `RULES.md` is optional, not a universal prerequisite.
 - Implementation and test work require an approved target LLD. This does not prevent exploratory investigation or preparation of configuration and designs.
 - When code contradicts a clear approved contract, correct the code. When the contract is wrong, ambiguous, or incomplete, route the correction through authoring, independent review, and configured approval before implementation depending on that correction.

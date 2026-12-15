@@ -2,12 +2,12 @@
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
-The first version includes six specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has fake-process coverage and one [authenticated Codex smoke validation](docs/guardian-live-validation.md). One [authenticated Claude Code exec validation](docs/claude-exec-live-validation.md) completed on Windows and passed independent handoff verification. Native named-agent discovery remains unverified.
+The first version includes eight specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has fake-process coverage and one [authenticated Codex smoke validation](docs/guardian-live-validation.md). One [authenticated Claude Code exec validation](docs/claude-exec-live-validation.md) completed on Windows and passed independent handoff verification. Native named-agent discovery remains unverified.
 
 ## Repository Layout
 
 - `AGENTS.md`: instructions for maintaining this repository.
-- `agents/`: [shared contract and six specialist role instructions](agents/README.md).
+- `agents/`: [shared contract and eight specialist role instructions](agents/README.md).
 - `templates/`: reusable project files.
 - `rules/`: shared workflow and documentation rules.
 - `examples/`: illustrative configurations and designs, to be added as agreed.
@@ -91,6 +91,7 @@ Selected tool adapters are installed under root `.codex/agents/` and/or `.claude
 
 Inside `docs/design/`:
 
+- `requirements.md`: elicited requirements, owned by `requirements-analyst`.
 - `HLD.md`: overall design.
 - `lld/`: detailed designs named `LLD-01-<name>.md`.
 - `adr/`: decision records named `ADR-001-<decision>.md`.
@@ -101,7 +102,7 @@ Inside `docs/audits/`:
 
 Inside `docs/agents/`:
 
-- Shared workflow, six specialist role instructions, and runtime policy copied from `agents/`.
+- Shared workflow, eight specialist role instructions, and runtime policy copied from `agents/`.
 
 The local `docs/design/lld/LLD-TEMPLATE.md` is a reusable template, not an actual design record. Shared documentation rules are copied to `docs/documentation-rules.md`.
 
