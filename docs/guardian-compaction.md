@@ -7,7 +7,7 @@ This optional policy preserves working state before context pressure interrupts 
 | Role | Request compaction at occupied context |
 | --- | --- |
 | Coordinator | 70% |
-| Six design, review, implementation, and testing specialists | 75% |
+| Design, review, implementation, and testing specialists | 75% |
 | Guardian | Fresh bounded context per incident |
 
 At 80% occupied context, checkpoint takes priority. The host protocol permits at most two compaction requests per context; each must reclaim at least ten percentage points of total capacity and return below the role threshold. These are configurable initial guardrails, not measured savings or benchmark results. Quota gates always take priority; compaction itself may consume allowance.
@@ -27,6 +27,8 @@ Provide the actual model context capacity, confirmed by the host. Never invent a
 ```sh
 python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project plan-compaction --role coordinator --provider codex --context-window-tokens 200000
 ```
+
+Existing project policies may omit the optional mutation-tester threshold and continue serving their existing roles. Configure that threshold explicitly before requesting native compaction or a context observation for mutation-tester; no threshold is inferred for a saved project. The illustrative policy includes it for newly configured examples.
 
 This exports requested settings without launching or modifying the coordinator's existing conversation. Specialist `launch` accepts `--context-window-tokens` and `--compaction-handoff` in addition to its existing required arguments. The handoff must exist before launch and match the reserved role, run, target revision, and dependency revisions.
 

@@ -22,7 +22,7 @@ See the [illustrative policy](../examples/guardian/routing.json). Its model name
 
 - `v`: policy schema version 1.
 - `profiles`: named provider, model, effort, declared level, and audit eligibility. Null model and effort inherit both host settings; explicit profiles supply both as nonempty strings.
-- `routes`: default profile for each specialist and the guardian, with optional `routine` and `complex` task-class choices. A route for `requirements-analyst` records its preferred settings for an interactive session; it does not make a non-interactive launch able to interview the user. The coordinator declares task class; the planner does not infer complexity from file length or repeated failures.
+- `routes`: default profile for each required specialist and the guardian; mutation-tester is an optional explicit route, with optional `routine` and `complex` task-class choices. Existing policies may omit mutation-tester; planning that role fails until its explicit route is configured. A route for `requirements-analyst` records its preferred settings for an interactive session; it does not make a non-interactive launch able to interview the user. The coordinator declares task class; the planner does not infer complexity from file length or repeated failures.
 - `escalations`: explicitly authorized transitions to a higher declared profile level.
 - `fallbacks`: explicitly authorized alternatives when a trusted host reports the selected profile unavailable.
 - `max_escalations_per_work_item`: persisted work-lineage limit, counted across roles and attempts.

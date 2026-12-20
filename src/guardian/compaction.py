@@ -7,7 +7,7 @@ import uuid
 
 from .checkpoint import Checkpoints
 from .controller import TERMINAL, encoded, require, text
-from .routing import SPECIALISTS
+from .routing import OPTIONAL_SPECIALISTS, SPECIALISTS
 
 ROLES = SPECIALISTS | {'coordinator', 'guardian'}
 
@@ -21,9 +21,10 @@ def validate_policy(policy):
     require(isinstance(policy, dict) and set(policy) == keys and type(policy['v']) is int and policy['v'] == 1, 'Invalid compaction policy')
     require(type(policy['checkpoint_occupied_percent']) is int and 1 <= policy['checkpoint_occupied_percent'] < 100, 'Invalid compaction checkpoint threshold')
     roles = policy['occupied_percent']
-    require(isinstance(roles, dict) and set(roles) == ROLES, 'Compaction thresholds must cover all roles')
+    require(isinstance(roles, dict) and ROLES - OPTIONAL_SPECIALISTS <= set(roles)
+            and set(roles) <= ROLES, 'Compaction thresholds must cover required roles and only known optional roles')
     require(roles['guardian'] is None, 'Guardian uses one fresh bounded context per incident')
-    for role in ROLES - {'guardian'}:
+    for role in set(roles) - {'guardian'}:
         value = roles[role]
         require(type(value) is int and 0 < value < policy['checkpoint_occupied_percent'], 'Compaction must precede the checkpoint threshold')
     require(type(policy['max_compactions_per_session']) is int and 1 <= policy['max_compactions_per_session'] <= 8, 'Invalid compaction allowance')
@@ -68,6 +69,7 @@ class Compaction:
             return result
         if role == 'guardian':
             return dict(result, mode='FRESH_INCIDENT_CONTEXT')
+        require(role in policy['occupied_percent'], 'Configure an explicit compaction threshold before using optional role ' + role)
         capacity = window(context_window_tokens)
         threshold = capacity * policy['occupied_percent'][role] // 100
         require(threshold > 0, 'Context window is too small for compaction policy')
@@ -130,6 +132,7 @@ class Compaction:
         require(policy is not None, 'Configure compaction policy first')
         text(session, 'compaction session')
         require(role in ROLES, 'Unknown compaction role')
+        require(role in policy['occupied_percent'], 'Configure an explicit compaction threshold before using optional role ' + role)
         window(capacity)
         require(type(used_tokens) is int and 0 <= used_tokens <= capacity, 'Invalid occupied context tokens')
         require(type(sequence) is int and sequence > 0 and type(safe_point) is bool, 'Invalid compaction observation')

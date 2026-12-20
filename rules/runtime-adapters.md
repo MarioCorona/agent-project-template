@@ -2,7 +2,7 @@
 
 ## Shared Instructions
 
-The eight specialist roles have project-scoped adapter templates in `templates/.codex/agents/` and `templates/.claude/agents/`. Both providers refer to the same role bodies, copied from `agents/` to the initialized project's `docs/agents/`. The coordinating session is the parent, not an additional specialist adapter. `requirements-analyst` needs an interactive user channel; a bounded non-interactive child can prepare and queue its questions but cannot conduct the interview.
+The specialist roles have project-scoped adapter templates in `templates/.codex/agents/` and `templates/.claude/agents/`. Both providers refer to the same role bodies, copied from `agents/` to the initialized project's `docs/agents/`. The coordinating session is the parent, not an additional specialist adapter. `requirements-analyst` needs an interactive user channel; a bounded non-interactive child can prepare and queue its questions but cannot conduct the interview.
 
 Adapters supply role discovery metadata and a shared entry instruction. They do not grant approval, enable recursive delegation, or override filesystem permissions. They do not install a CLI or establish account access.
 
@@ -22,7 +22,7 @@ Do not overwrite `.codex/config.toml` or alter parent sandbox and approval setti
 
 Copy the Markdown wrappers into `.claude/agents/`. Keep canonical role instructions in `docs/agents/`; do not duplicate the role bodies or rely on a symlink. Headers set `name`, `description`, tools, and `model: inherit`. Effort is omitted for session inheritance. Replace model and effort only with confirmed supported choices when the project selects an explicit profile.
 
-The tool list excludes further delegation. Auditors can write reports but do not receive the Edit tool. This does not make Write or Bash a path-level permission boundary; assigned ownership still applies.
+The tool list excludes further delegation. Auditors and the diagnostic-only mutation-tester can write their assigned reports but do not receive the Edit tool. Mutation-tester uses Bash for authorized baseline/mutation commands in declared disposable paths; its instruction and write scopes still forbid permanent source/test repair. This does not make Write or Bash a path-level permission boundary; assigned ownership still applies.
 
 Restart the session when introducing its first agent directory if the host does not discover it dynamically. Check for conflicting user or organization definitions and inspect actual launch settings; a requested model is not proof of the model used.
 

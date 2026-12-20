@@ -39,7 +39,7 @@ Apply requires complete applicable configuration. The dry run plans file operati
 
 The generated requirements document and HLD remain `Draft`; the requirements document carries the configured purpose and scope and no elicited requirement. Purpose, scope, technologies, and completion requirements are populated where confirmed; architecture, setup details, and other unmade design decisions remain explicitly unfinished. Individual LLDs, ADRs, and audit reports are not fabricated. Their reusable templates are copied as templates, not approved records.
 
-Install only the selected native tool adapters. `inherit` leaves their template model behavior unchanged. For `explicit`, provide `runtime_settings` keyed by provider, then each of the eight role names, with nonempty `model` and `effort` strings. Omit unknown nested settings until confirmed; apply waits until each selected role has both. Use provider-supported choices checked in the target host. The CLI validates structure and renders strings safely; it does not establish model availability or account access.
+Install only the selected native tool adapters. `inherit` leaves their template model behavior unchanged. For `explicit`, provide `runtime_settings` keyed by provider, then each installed specialist role name, with nonempty `model` and `effort` strings. Omit unknown nested settings until confirmed; apply waits until each selected role has both. Use provider-supported choices checked in the target host. The CLI validates structure and renders strings safely; it does not establish model availability or account access.
 
 The adapter validator is copied to the project. For example:
 

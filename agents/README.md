@@ -1,6 +1,6 @@
 # Agents
 
-Reusable responsibilities and collaboration rules for a coordinating session and eight specialist roles. This contract defines behavior; it does not claim that provider adapters or model settings have been installed. Do not launch parallel agents unless the user and host instructions authorize delegation.
+Reusable responsibilities and collaboration rules for a coordinating session and specialist roles. This contract defines behavior; it does not claim that provider adapters or model settings have been installed. Do not launch parallel agents unless the user and host instructions authorize delegation.
 
 ## Role Instructions
 
@@ -12,11 +12,12 @@ Reusable responsibilities and collaboration rules for a coordinating session and
 - [LLD auditor](lld-auditor.md)
 - [Implementer](implementer.md)
 - [Tester](tester.md)
+- [Mutation tester](mutation-tester.md)
 - [Runtime selection policy](runtime-policy.md)
 
 Read this shared contract before the assigned role. Role files refine its responsibilities without overriding shared approval, evidence, or ownership rules. These are reusable instructions, not native runtime registrations.
 
-The optional [guardian](guardian.md) diagnoses incidents and recommends bounded runtime profiles. It is separate from the eight specialist adapters and does not approve their work. Its invocation must consume the configured guardian and recovery allowances; routine heartbeat processing does not invoke it.
+The optional [guardian](guardian.md) diagnoses incidents and recommends bounded runtime profiles. It is separate from the specialist adapters and does not approve their work. Its invocation must consume the configured guardian and recovery allowances; routine heartbeat processing does not invoke it.
 
 ## Workflow
 
@@ -30,7 +31,8 @@ The optional [guardian](guardian.md) diagnoses incidents and recommends bounded 
 8. `lld-auditor` independently reviews the identified LLD revision and its dependencies.
 9. The configured authority approves the LLD, with the coordinator recording evidence.
 10. `implementer` implements the approved behavior; `tester` develops independent verification against that behavior.
-11. The coordinator checks the integrated result and applies the configured delivery and Git policies.
+11. After ordinary tests pass, mutation-tester independently diagnoses test effectiveness for project-identified critical changes, or when the coordinator requests it; tester owns test improvements and mutation-tester independently verifies them.
+12. The coordinator checks the integrated result and applies the configured delivery and Git policies. Mutation review precedes implementation acceptance when required by the project policy; its report grants no approval.
 
 An audit verdict and a design approval are separate actions. User decisions already recorded in the task remain authoritative. Do not ask for the same decision again. Only `requirements-analyst` questions the user directly, and only within its interview; every other specialist returns unresolved user-owned decisions to the coordinator.
 
@@ -101,6 +103,13 @@ All roles may read relevant project files. Write ownership below is the default 
 - Derives tests from approved contracts and expected outcomes, including relevant negative paths, instead of mirroring implementation details.
 - Reads implementation to investigate defects and supplies reproducible evidence to the implementer.
 - Does not change source code or normative designs or weaken expected behavior to make checks pass.
+
+### mutation-tester
+
+- Diagnoses test effectiveness against approved contracts after a passing ordinary baseline, before implementation acceptance for project-identified critical changes or on coordinator request elsewhere.
+- Writes assigned reports/evidence and temporary mutants only in explicitly assigned disposable isolation paths; preserves the reviewed source/test checkout.
+- Classifies survivors with reproducible contract evidence, distinguishes suspected equivalence and tool failures, and sends test repairs to the tester rather than making them itself.
+- Independently verifies exact revised tests after repairs. Does not approve work, change permanent source/tests/designs, install dependencies without authority, or use a mutation score alone as acceptance.
 
 The coordinator owns scheduling of shared dependency manifests, lockfiles, and root tooling. Assign one writer for each shared file at a time and regenerate lockfiles with the selected package manager. Command-generated tracked changes are still writes and must be within scope; agreed disposable build outputs are allowed.
 

@@ -64,7 +64,7 @@ class Policy:
 ACTIVE = {'STARTING', 'WORKING', 'WAITING_FOR_DEPENDENCY', 'BLOCKED'}
 TERMINAL = {'COMPLETED', 'INTERRUPTED', 'FAILED'}
 ROLES = {'requirements-analyst', 'requirements-auditor', 'hld-architect', 'hld-auditor', 'lld-architect',
-         'lld-auditor', 'implementer', 'tester', 'guardian', 'coordinator'}
+         'lld-auditor', 'implementer', 'tester', 'mutation-tester', 'guardian', 'coordinator'}
 
 
 def clock_scope():
@@ -185,7 +185,7 @@ class Controller:
         require(category in {'work', 'review', 'recovery', 'guardian'}, 'Unknown launch category')
         require((category == 'guardian') == (assignment['role'] == 'guardian'), 'Guardian role/category mismatch')
         if category == 'review':
-            require(assignment['role'] in {'requirements-auditor', 'hld-auditor', 'lld-auditor', 'tester', 'coordinator'}, 'Review reservation requires a review role')
+            require(assignment['role'] in {'requirements-auditor', 'hld-auditor', 'lld-auditor', 'tester', 'mutation-tester', 'coordinator'}, 'Review reservation requires a review role')
         dependencies = assignment['dependency_revisions']
         require(isinstance(dependencies, dict) and len(dependencies) <= 32, 'Invalid dependency revisions')
         for key, value in dependencies.items():

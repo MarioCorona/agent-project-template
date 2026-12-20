@@ -10,7 +10,8 @@
     "lld-auditor": 75,
     "implementer": 75,
     "tester": 75,
-    "guardian": null
+    "guardian": null,
+    "mutation-tester": 75
   },
   "checkpoint_occupied_percent": 80,
   "max_compactions_per_session": 2,

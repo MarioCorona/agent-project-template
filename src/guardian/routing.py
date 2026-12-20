@@ -8,10 +8,12 @@ from .controller import TERMINAL, encoded, require, text
 
 
 SPECIALISTS = {'requirements-analyst', 'requirements-auditor', 'hld-architect', 'hld-auditor',
-               'lld-architect', 'lld-auditor', 'implementer', 'tester'}
+               'lld-architect', 'lld-auditor', 'implementer', 'tester', 'mutation-tester'}
+OPTIONAL_SPECIALISTS = {'mutation-tester'}
 ROUTED_ROLES = SPECIALISTS | {'guardian'}
 TASK_CLASSES = {'default', 'routine', 'complex'}
 AUDITORS = {'hld-auditor', 'lld-auditor'}
+REVIEW_ROLES = AUDITORS | {'mutation-tester'}
 
 
 def validate_policy(policy):
@@ -33,12 +35,13 @@ def validate_policy(policy):
             text(profile['model'], 'model'); text(profile['effort'], 'effort')
             require(profile['model'] != 'inherit', 'Use null settings for inheritance')
     routes = policy['routes']
-    require(isinstance(routes, dict) and set(routes) == ROUTED_ROLES, 'Routes must cover every specialist and guardian')
+    require(isinstance(routes, dict) and ROUTED_ROLES - OPTIONAL_SPECIALISTS <= set(routes)
+            and set(routes) <= ROUTED_ROLES, 'Routes must cover every required specialist and guardian; only known optional roles may be added')
     for role, choices in routes.items():
         require(isinstance(choices, dict) and 'default' in choices and set(choices) <= TASK_CLASSES, 'Invalid task-class routes')
         for choice in choices.values():
             require(isinstance(choice, str) and choice in profiles, 'Unknown routed profile')
-            require(role not in AUDITORS or profiles[choice]['audit_eligible'], 'Auditors require an eligible profile')
+            require(role not in REVIEW_ROLES or profiles[choice]['audit_eligible'], 'Review roles require an eligible profile')
     for field in ('escalations', 'fallbacks'):
         edges = policy[field]
         require(isinstance(edges, dict) and set(edges) <= set(profiles), 'Unknown source profile')
@@ -97,6 +100,7 @@ class RuntimeRouter:
                 require(name in profiles, 'Unknown unavailable profile')
                 text(failure, 'observed availability failure', 1024)
             role = assignment['role']
+            require(role in policy['routes'], 'Configure an explicit route before using optional role ' + role)
             route = policy['routes'][role]
             selected = route.get(task_class, route['default'])
             origin = selected
@@ -115,7 +119,7 @@ class RuntimeRouter:
                 selection_reason = reason
             visited = set()
             fallback_chain = []
-            needs_audit = role in AUDITORS or assignment.get('category') == 'review'
+            needs_audit = role in REVIEW_ROLES or assignment.get('category') == 'review'
             while selected in unavailable:
                 visited.add(selected)
                 fallback_chain.append({'profile': selected, 'observed_failure': unavailable[selected]})

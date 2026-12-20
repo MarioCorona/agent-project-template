@@ -13,7 +13,7 @@ Use the [bootstrap CLI workflow](bootstrap-cli.md) for inspection, incremental a
 
 Copy `rules/documentation.md` to `docs/documentation-rules.md` in the initialized project, reconciling any existing version. Generated instructions reference that local copy.
 
-Copy the Markdown files from `agents/` to `docs/agents/`, including the shared README, eight role instructions, and runtime policy, reconciling existing versions. This provides role instructions, not executable provider adapters. Use delegation only when authorized and supported by the host.
+Copy the Markdown files from `agents/` to `docs/agents/`, including the shared README, specialist role instructions, and runtime policy, reconciling existing versions. This provides role instructions, not executable provider adapters. Use delegation only when authorized and supported by the host.
 
 Copy `templates/docs/agents/TASK-TEMPLATE.md` to `docs/agents/TASK-TEMPLATE.md` as an unassigned handoff template. Reserve task and audit IDs centrally before parallel assignments to prevent collisions; never overwrite an existing record.
 

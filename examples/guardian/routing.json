@@ -59,6 +59,10 @@
     "guardian": {
       "default": "standard",
       "complex": "deep-review"
+    },
+    "mutation-tester": {
+      "default": "standard",
+      "complex": "deep-review"
     }
   },
   "escalations": {
