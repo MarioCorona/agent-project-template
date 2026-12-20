@@ -1,5 +1,6 @@
 """Explicit budget decisions preserve lineage, reservations and verification gates."""
 import json
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -97,6 +98,6 @@ class BudgetExtensionTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)['launches_preserved'],1)
         self.assertEqual(self.c.launch_limit('w1'),6)
         row=self.c.inspect()['work_items'][0]['budget_extensions'][0]
-        self.assertTrue(row['decision_ref'].startswith('decision.json#sha256:'))
+        self.assertEqual(row['decision_ref'],'decision.json#sha256:'+hashlib.sha256(decision.read_bytes()).hexdigest())
         self.assertEqual(row['previous_limit'],3)
         self.assertEqual(row['new_limit'],6)

@@ -20,7 +20,7 @@ from guardian.recovery import ContextRecovery
 from guardian.preflight import probe_codex_host
 
 
-def load(path):
+def load(path, snapshot=None):
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -30,7 +30,9 @@ def load(path):
         return result
     if path.stat().st_size > 16 * 1024:
         raise ValueError('Input file exceeds 16 KiB')
-    return json.loads(path.read_text(), object_pairs_hook=unique)
+    if snapshot is not None and len(snapshot) > 16 * 1024:
+        raise ValueError('Input file exceeds 16 KiB')
+    return json.loads(path.read_text() if snapshot is None else snapshot.decode('utf-8'), object_pairs_hook=unique)
 
 
 def project_routing(root):
@@ -189,8 +191,9 @@ def main():
         elif args.command == 'extend-work-budget':
             decision_path = args.decision.resolve(strict=True)
             decision_relative = decision_path.relative_to(root).as_posix()
-            decision_ref = decision_relative + '#sha256:' + hashlib.sha256(decision_path.read_bytes()).hexdigest()
-            result = controller.extend_work_budget(load(decision_path), decision_ref)
+            decision_snapshot = decision_path.read_bytes()
+            decision_ref = decision_relative + '#sha256:' + hashlib.sha256(decision_snapshot).hexdigest()
+            result = controller.extend_work_budget(load(decision_path, decision_snapshot), decision_ref)
         elif args.command == 'event':
             result = controller.ingest(load(args.input), args.source, args.fresh)
         elif args.command == 'confirm-progress':
