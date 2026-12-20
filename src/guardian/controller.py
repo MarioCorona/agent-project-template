@@ -94,6 +94,12 @@ class Controller:
                 id TEXT PRIMARY KEY, scope_key TEXT NOT NULL UNIQUE,
                 launches INTEGER NOT NULL DEFAULT 0, guardian_calls INTEGER NOT NULL DEFAULT 0,
                 reviews INTEGER NOT NULL DEFAULT 0, recoveries INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS work_budget_extensions(
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                work_id TEXT NOT NULL REFERENCES work(id),
+                previous_limit INTEGER NOT NULL, new_limit INTEGER NOT NULL,
+                authority TEXT NOT NULL, reason TEXT NOT NULL, decision_ref TEXT NOT NULL,
+                clock_scope TEXT NOT NULL, observed_at REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS runs(
                 id TEXT PRIMARY KEY, work_id TEXT NOT NULL REFERENCES work(id), task_id TEXT NOT NULL,
                 agent_id TEXT NOT NULL, role TEXT NOT NULL, category TEXT NOT NULL,
@@ -144,6 +150,33 @@ class Controller:
         except BaseException:
             self.db.close()
             raise
+
+    def launch_limit(self, work_id):
+        row = self.db.execute('SELECT new_limit FROM work_budget_extensions WHERE work_id=? ORDER BY sequence DESC LIMIT 1', (work_id,)).fetchone()
+        return row['new_limit'] if row else self.policy.max_launches
+
+    def extend_work_budget(self, decision, decision_ref):
+        """Apply a trusted coordinator's explicit decision without resetting state."""
+        required = {'work_item_id', 'scope_key', 'previous_limit', 'new_limit', 'authority', 'reason'}
+        require(isinstance(decision, dict) and set(decision) == required, 'Invalid budget decision fields')
+        for key in required - {'previous_limit', 'new_limit'}:
+            text(decision[key], key)
+        text(decision_ref, 'decision reference', 1024)
+        require(type(decision['previous_limit']) is int and type(decision['new_limit']) is int,
+                'Budget limits must be integers')
+        require(decision['new_limit'] > decision['previous_limit'], 'Budget extension must strictly increase the limit')
+        with self.transaction():
+            work = self.db.execute('SELECT * FROM work WHERE id=?', (decision['work_item_id'],)).fetchone()
+            require(work is not None, 'Unknown work item')
+            require(work['scope_key'] == decision['scope_key'], 'Work-item scope is immutable')
+            require(self.launch_limit(work['id']) == decision['previous_limit'], 'Stale previous budget limit')
+            active = self.db.execute("SELECT 1 FROM runs WHERE work_id=? AND state IN ('STARTING','WORKING','WAITING_FOR_DEPENDENCY','BLOCKED')", (work['id'],)).fetchone()
+            require(active is None, 'Reconcile active runs before extending the budget')
+            self.db.execute("""INSERT INTO work_budget_extensions(work_id,previous_limit,new_limit,authority,reason,decision_ref,clock_scope,observed_at)
+                VALUES (?,?,?,?,?,?,?,?)""", (work['id'], decision['previous_limit'], decision['new_limit'], decision['authority'], decision['reason'], decision_ref, self.scope, self.now()))
+        return {'status': 'extended', 'work_item_id': work['id'], 'scope_key': work['scope_key'],
+                'previous_limit': decision['previous_limit'], 'new_limit': decision['new_limit'],
+                'launches_preserved': work['launches'], 'design_approved': False}
 
     def close(self):
         self.db.close()
@@ -204,7 +237,7 @@ class Controller:
             blocking = self.db.execute("SELECT cause FROM incidents WHERE work_id=? AND active=1 AND cause IN ('nonprogress_handoffs','repeated_finding','progress_stalled','dependency_cycle','missing_dependency','clock_unknown','unverified_completion','run_allowance_exceeded')", (work['id'],)).fetchall()
             require(category in {'guardian', 'recovery'} or not blocking, 'Recovery required before another ordinary launch')
             p = self.policy
-            remaining = p.max_launches - work['launches']
+            remaining = self.launch_limit(work['id']) - work['launches']
             review_reserve = max(0, p.reserved_review - work['reviews'])
             recovery_reserve = max(0, p.reserved_recovery - work['recoveries'])
             protected = recovery_reserve if category == 'review' else review_reserve if category in {'recovery', 'guardian'} else review_reserve + recovery_reserve
@@ -421,7 +454,9 @@ class Controller:
             work = [dict(row) for row in self.db.execute('SELECT * FROM work ORDER BY id')]
             runs = [dict(row) for row in self.db.execute('SELECT id,work_id,task_id,agent_id,role,category,state,sequence,accepted FROM runs ORDER BY id')]
             for item in work:
-                item['remaining_launches'] = self.policy.max_launches - item['launches']
+                item['max_launches'] = self.launch_limit(item['id'])
+                item['remaining_launches'] = item['max_launches'] - item['launches']
+                item['budget_extensions'] = [dict(row) for row in self.db.execute('SELECT * FROM work_budget_extensions WHERE work_id=? ORDER BY sequence', (item['id'],))]
         return {'work_items': work, 'runs': runs, 'alerts': alerts, 'observer_session': self.session,
                 'supervision': 'checkpoint-based; no external runner attached',
                 'in_flight_cancellation': 'unsupported', 'model_calls': 0,

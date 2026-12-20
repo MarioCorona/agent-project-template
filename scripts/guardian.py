@@ -2,6 +2,7 @@
 """Plan, execute, and inspect bounded local agent assignments."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -67,6 +68,8 @@ def main():
     accept.add_argument('--run', required=True)
     accept.add_argument('--verifier', required=True)
     accept.add_argument('--criterion', action='append', required=True)
+    budget = commands.add_parser('extend-work-budget')
+    budget.add_argument('--decision', type=Path, required=True, help='Explicit workspace-local authorization JSON; preserves all counters')
     commands.add_parser('inspect')
     probe = commands.add_parser('probe-codex-host')
     probe.add_argument('--timeout', type=int, default=20, help='Total read-only protocol deadline in seconds; starts no model turn')
@@ -183,6 +186,11 @@ def main():
                     raise ValueError('Project routing preferences changed; configure-routing --from-project before continuing')
         if args.command == 'register':
             result = controller.register(load(args.assignment))
+        elif args.command == 'extend-work-budget':
+            decision_path = args.decision.resolve(strict=True)
+            decision_relative = decision_path.relative_to(root).as_posix()
+            decision_ref = decision_relative + '#sha256:' + hashlib.sha256(decision_path.read_bytes()).hexdigest()
+            result = controller.extend_work_budget(load(decision_path), decision_ref)
         elif args.command == 'event':
             result = controller.ingest(load(args.input), args.source, args.fresh)
         elif args.command == 'confirm-progress':

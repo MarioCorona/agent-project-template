@@ -68,3 +68,15 @@ The final result reports an accepted handoff, one consumed launch, no automatic 
 Run `python3 -m unittest discover -s test -v`. Controller simulations cover continuing pulses without progress, delayed/replayed events, unavailable telemetry, verified versus claimed evidence, unchanged and renamed artifacts, payload and history bounds, terminal evidence, restart and clock changes, dependency cycles, repeated findings, completion checks, launch reservations, and CLI persistence. Controller tests use controlled clocks without real sleeps or model calls. Launcher tests separately supervise short-lived fake processes with real timers and no model calls.
 
 The module and CLI are maintained in this template repository. They are not automatically installed or enabled by the project initializer in this first increment. A consuming-project integration must select its policy, retain shared role boundaries, and verify its actual host before enabling live supervision.
+
+## Explicit per-work launch-budget extensions
+
+The base ledger policy remains immutable. When the consuming project's authorized coordinator has a new explicit budget decision, reconcile and end active runs for that work item first, then use:
+
+```sh
+python3 scripts/guardian.py --workspace /path/to/project extend-work-budget --decision /path/to/project/docs/agents/tasks/budget-decision.json
+```
+
+The decision is a workspace-local JSON file with exactly `work_item_id`, `scope_key`, `previous_limit`, `new_limit`, `authority` and `reason`. Limits are integers and the new limit must strictly exceed the current effective limit. The controller checks existing work/scope identity, stale decisions and inactive execution boundaries. It atomically appends the old/new limits, authority, reason and file path/content digest to the journal. Inspection exposes this history and the effective maximum. Admission retains all reserved capacity, incidents and other gates; extending a limit neither accepts old claims nor approves work. Counts, run IDs, evidence and the immutable base policy are preserved; other work items are unaffected. Replaying a stale decision fails rather than adding capacity twice.
+
+This is a trusted-runner operation, not authentication of user consent: the caller remains responsible for verifying the consuming project's saved authorization. No model call or automatic extension occurs. Do not replace a ledger, rename a work item or edit SQLite directly to reclaim attempts.
