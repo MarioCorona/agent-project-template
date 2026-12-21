@@ -16,6 +16,7 @@ from src.guardian import Controller, Policy, SupervisionError
 from src.guardian.compaction import Compaction
 from src.guardian.codex_host import CodexAppServer, usage_sample
 from src.guardian.codex_compaction import CompactionCycle
+from src.guardian.native_context import SOURCE, SUPPORTED_VERSION, native_context_version
 from src.guardian.launcher import Launcher
 from src.guardian.monitor import Monitor
 from src.guardian.routing import RuntimeRouter
@@ -27,6 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVER = '''import json, sys, time
 from pathlib import Path
 MODE = __MODE__
+if '--version' in sys.argv:
+    print('codex-cli 0.180.0' if MODE == 'unsupported-version' else 'codex-cli 0.179.0')
+    sys.exit(0)
 TRACE = Path(__TRACE__)
 THREAD = 'thread-owned'
 compact_count = 0
@@ -39,6 +43,8 @@ def note(method, **params):
     send({'method': method, 'params': dict(threadId=THREAD, **params)})
 def usage(turn='turn-work', capacity=200000):
     sample = dict(inputTokens=90000, outputTokens=10000, cachedInputTokens=80000, reasoningOutputTokens=0, totalTokens=100000)
+    if MODE.startswith('native-') and turn == 'turn-work':
+        sample.update(inputTokens=140000, totalTokens=150000)
     total = dict(sample, inputTokens=990000, totalTokens=1000000)
     note('thread/tokenUsage/updated', turnId=turn, tokenUsage=dict(last=sample, total=total, modelContextWindow=capacity))
 def compact_items(turn):
@@ -109,7 +115,8 @@ for raw in sys.stdin:
             continue
         if MODE == 'disconnect':
             sys.exit(0)
-        usage(work_turn, capacity=100000 if MODE == 'wrong-window' else None if MODE == 'unknown-window' else 200000)
+        if MODE != 'native-no-sample':
+            usage(work_turn, capacity=100000 if MODE == 'wrong-window' else None if MODE == 'unknown-window' else 200000)
         if MODE == 'auto-compact':
             compact_items('turn-work')
         if MODE not in ('hang', 'interrupt-ack-only'):
@@ -139,7 +146,8 @@ for raw in sys.stdin:
         compact_items(turn)
         if MODE == 'compact-duplicates':
             compact_items(turn)
-        usage(turn, capacity=100000 if MODE == 'compact-wrong-window' else 200000)
+        if MODE != 'native-no-after':
+            usage(turn, capacity=100000 if MODE == 'compact-wrong-window' else 200000)
         note('turn/completed', turn={'id':turn, 'status':'completed'})
 '''
 
@@ -170,6 +178,10 @@ while True:
             occupied = 160000
         if MODE == 'not-due':
             occupied = 100000
+        if request.get('measurement'):
+            occupied = request['measurement']['used_tokens']
+            if MODE == 'forge-native' and after:
+                occupied = 50000
         result = {k:request[k] for k in ('v', 'request_id', 'run_id', 'thread_id', 'turn_id', 'phase', 'sequence', 'capacity')}
         result.update(used_tokens=occupied, safe_point=MODE != 'unsafe', work_remaining=more,
                       revalidated=after and MODE != 'unvalidated')
@@ -245,8 +257,10 @@ class CodexHostTests(unittest.TestCase):
     def requests(self):
         return [json.loads(line) for line in self.trace.read_text().splitlines()]
 
-    def started(self, mode='success', timeout=0.3):
+    def started(self, mode='success', timeout=0.3, native_context=False):
         client = self.client(mode, timeout)
+        if native_context:
+            client.native_context_version = SUPPORTED_VERSION
         client.start_thread('Synthetic independent role instructions.', {'model': None, 'effort': None},
                             self.compactor.native_plan('lld-auditor', 'codex', 200000))
         client.start_turn('Only the assigned synthetic check.')
@@ -429,11 +443,77 @@ class CodexHostTests(unittest.TestCase):
         self.addCleanup(close)
         return process
 
-    def launch_cycle(self, mode='success', native='success'):
+    def launch_cycle(self, mode='success', native='success', context_source='external'):
         self.compaction_host(mode)
         return Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake(native),
             evidence_paths=['docs/report.md'], context_window_tokens=200000,
-            compaction_handoff='docs/handoff.json', transport='app-server', compaction_host=True)
+            compaction_handoff='docs/handoff.json', transport='app-server', compaction_host=True,
+            context_source=context_source)
+
+    def test_versioned_native_reporting_uses_active_context_instead_of_cumulative_usage(self):
+        client = self.started(native_context=True)
+        sample = client.current_context()
+        self.assertEqual(sample['used_tokens'], 100000)
+        self.assertEqual(client.usage['total']['totalTokens'], 1000000)
+        self.assertEqual(sample['capacity'], 200000)
+        self.assertEqual(sample['source'], SOURCE)
+        self.assertEqual(sample['kind'], 'native_reported_active_context')
+        self.assertFalse(sample['independently_verified'])
+        self.assertIsNone(client.usage['occupied_tokens'])
+
+    def test_native_reporting_refuses_stale_or_other_turn_measurements(self):
+        client = self.started(native_context=True)
+        client.context_sample_at -= 121
+        with self.assertRaisesRegex(ValueError, 'Fresh native context'):
+            client.current_context()
+        client.context_sample_at = time.monotonic()
+        client.context_sample['turn_id'] = 'other-turn'
+        with self.assertRaisesRegex(ValueError, 'Fresh native context'):
+            client.current_context()
+        client.context_sample['turn_id'] = client.turn_id
+        client.context_sample['thread_id'] = 'other-thread'
+        with self.assertRaisesRegex(ValueError, 'Fresh native context'):
+            client.current_context()
+
+    def test_unsupported_native_version_rejects_before_execution_claim(self):
+        with self.assertRaisesRegex(ValueError, 'unsupported versions'):
+            Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake('unsupported-version'),
+                transport='app-server', context_source='codex-native')
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM executions').fetchone()[0], 0)
+
+    def test_native_version_probe_creates_no_native_thread_or_turn(self):
+        self.assertEqual(native_context_version(self.fake('success')), SUPPORTED_VERSION)
+        self.assertFalse(self.trace.exists())
+
+    def test_native_context_drives_the_automatic_cycle_through_real_process_boundaries(self):
+        result = self.launch_cycle(native='native-cycle', context_source='codex-native')
+        self.assertEqual(result['state'], 'COMPLETED', result)
+        control = result['host']['compaction_control']
+        self.assertEqual(control['occupancy']['source'], SOURCE)
+        self.assertFalse(control['occupancy']['independently_verified'])
+        self.assertEqual(control['continuations'], 1)
+        exchanges = [json.loads(line) for line in (self.root / 'host-exchanges.jsonl').read_text().splitlines()]
+        self.assertEqual([e['request']['measurement']['used_tokens'] for e in exchanges], [150000, 100000, 100000])
+        self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
+
+    def test_host_cannot_substitute_its_own_numbers_for_native_context(self):
+        result = self.launch_cycle('forge-native', 'native-cycle', context_source='codex-native')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        self.assertEqual(result['host']['compaction_control']['action'], 'CHECKPOINT')
+        self.assertEqual(sum(m.get('method') == 'turn/start' for m in self.requests()), 1)
+
+    def test_missing_post_compaction_native_report_cannot_reuse_work_turn_sample(self):
+        result = self.launch_cycle(native='native-no-after', context_source='codex-native')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        self.assertEqual(result['host']['compaction_control']['attempts'], 1)
+        self.assertEqual(result['final_evidence'], [])
+        self.assertEqual(sum(m.get('method') == 'turn/start' for m in self.requests()), 1)
+
+    def test_missing_initial_native_report_stays_unknown_and_prevents_compaction(self):
+        result = self.launch_cycle(native='native-no-sample', context_source='codex-native')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        self.assertIsNone(result['host']['context_reporting']['measurement'])
+        self.assertNotIn('thread/compact/start', [m.get('method') for m in self.requests()])
 
     def assert_cycle_checkpoint(self, mode, attempts, native='success'):
         result = self.launch_cycle(mode, native)
@@ -729,7 +809,7 @@ class CodexHostTests(unittest.TestCase):
         self.assertEqual(Launcher(self.controller, ROOT).observation(self.run_id), observed)
 
     def test_cli_automatic_compaction_cycle_with_separate_simulated_host_process(self):
-        self.fake('success')
+        self.fake('native-cycle')
         self.compaction_host()
         task = self.root / 'task.txt'
         task.write_text('Perform only the assigned synthetic check.\n')
@@ -737,12 +817,13 @@ class CodexHostTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/guardian.py'), '--workspace', str(self.root),
             'launch', '--transport', 'host', '--run', self.run_id, '--task', str(task),
             '--evidence', 'docs/report.md', '--context-window-tokens', '200000',
-            '--compaction-handoff', 'docs/handoff.json', '--compaction-host'],
+            '--compaction-handoff', 'docs/handoff.json', '--compaction-host', '--context-source', 'codex-native'],
             env=env, capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
         observed = json.loads(result.stdout)
         self.assertEqual(observed['state'], 'COMPLETED', observed)
         self.assertEqual(observed['host']['compaction_control']['continuations'], 1)
+        self.assertEqual(observed['host']['compaction_control']['occupancy']['source'], SOURCE)
         self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
 
     def test_bridge_uses_the_parent_ledger_instead_of_opening_a_new_one(self):
@@ -867,6 +948,24 @@ class CodexHostTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('acknowledgment', result.stderr)
         self.assertFalse(self.trace.exists())
+
+    def test_native_context_trial_preserves_native_reporting_evidence(self):
+        from scripts.validate_codex_host import prepare, run_live
+        target = self.root / 'native-trial'
+        prepare(target, 3, context_source='codex-native')
+        executable = Path(self.fake('success'))
+        executable.write_text(executable.read_text().replace("Path('docs/report.md')", "Path('docs/audits/HOST-SMOKE.md')"))
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        with patch.dict(os.environ, env):
+            result = run_live(target)
+        self.assertEqual(result['status'], 'COMPLETED', result)
+        self.assertTrue(result['native_context_reporting_verified'])
+        self.assertFalse(result['occupied_context_verified'])
+        self.assertFalse(result['native_context_reporting']['independently_verified'])
+        self.assertEqual(result['native_context_reporting']['measurement']['source'], SOURCE)
+        self.assertEqual(result['counters'][0]['launches'], 1)
+        saved = json.loads((target / 'HOST_TRIAL_RESULT.json').read_text())
+        self.assertEqual(saved['native_context_reporting'], result['native_context_reporting'])
 
     def test_failed_live_preflight_preserves_evidence_without_a_turn(self):
         from scripts.validate_codex_host import prepare, run_live

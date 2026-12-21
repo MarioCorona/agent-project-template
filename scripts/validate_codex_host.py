@@ -33,9 +33,10 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare(target, seconds):
+def prepare(target, seconds, context_source='external'):
     target = Path(target)
     require(type(seconds) is int and 1 <= seconds <= 60, 'Trial duration must be within 1..60 seconds')
+    require(context_source in {'external', 'codex-native'}, 'Invalid trial context source')
     require(not target.is_symlink() and (not target.exists() or not any(target.iterdir())), 'Use a new or empty isolated fixture directory')
     require(not target.resolve().is_relative_to(ROOT), 'Do not initialize the toolkit as a consuming project')
     target.mkdir(parents=True, exist_ok=True)
@@ -74,7 +75,8 @@ def prepare(target, seconds):
     finally:
         controller.close()
     manifest = dict(v=1, seconds=seconds, assignment=assignment, policy=asdict(policy),
-                    task_sha256=digest(target / 'host-task.txt'), model_calls_authorized=False)
+                    task_sha256=digest(target / 'host-task.txt'), model_calls_authorized=False,
+                    context_source=context_source)
     (target / 'HOST_TRIAL.json').write_text(json.dumps(manifest, indent=2))
     return dict(status='PREPARED', workspace=str(target), seconds=seconds, model_calls=0,
                 next_action='Obtain authorization for one live attempt, acknowledging that account quota is not a hard cap.')
@@ -102,7 +104,8 @@ def run_live(target):
         RuntimeRouter(controller).reserve(manifest['assignment'])
         started = time.monotonic()
         execution = Launcher(controller, ROOT).execute(manifest['assignment']['run_id'], TASK,
-            evidence_paths=['docs/audits/HOST-SMOKE.md'], transport='app-server')
+            evidence_paths=['docs/audits/HOST-SMOKE.md'], transport='app-server',
+            context_source=manifest.get('context_source', 'external'))
         elapsed = round(time.monotonic() - started, 3)
         after = probe_codex_host(target)
         result = dict(v=1, status=execution['state'], launch_invocations=1, elapsed_seconds=elapsed,
@@ -110,6 +113,11 @@ def run_live(target):
             inference_verified=execution['state'] == 'COMPLETED',
             occupied_context_verified=False, hard_quota_cap_enforced=False,
             counters=controller.inspect()['work_items'])
+        reporting = execution.get('host', {}).get('context_reporting')
+        result['native_context_reporting_verified'] = bool(
+            execution['state'] == 'COMPLETED' and reporting and reporting.get('measurement'))
+        if reporting:
+            result['native_context_reporting'] = reporting
         report = target / 'docs/audits/HOST-SMOKE.md'
         if report.is_file():
             result['report_sha256'] = digest(report)
@@ -127,12 +135,15 @@ def main():
     mode.add_argument('--live', action='store_true', help='Explicitly authorize one paid-model invocation; no automatic retry')
     parser.add_argument('--seconds', type=int, help='Preparation-only run/progress bound, at most 60 seconds')
     parser.add_argument('--acknowledge-no-hard-quota-cap', action='store_true')
+    parser.add_argument('--context-source', choices=('external', 'codex-native'),
+                        help='Preparation-only context source; native reports are not independent measurements')
     args = parser.parse_args()
     try:
         if args.prepare:
-            result = prepare(args.target, args.seconds if args.seconds is not None else 60)
+            result = prepare(args.target, args.seconds if args.seconds is not None else 60, args.context_source or 'external')
         else:
             require(args.seconds is None, 'Set the duration during preparation; live execution uses its saved bound')
+            require(args.context_source is None, 'Set the context source during preparation; live execution uses its saved choice')
             require(args.acknowledge_no_hard_quota_cap, 'Live validation requires acknowledgment that concurrent account usage prevents a hard quota cap')
             result = run_live(args.target)
         print(json.dumps(result, indent=2))

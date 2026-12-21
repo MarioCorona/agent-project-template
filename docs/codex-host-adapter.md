@@ -45,7 +45,7 @@ A checkpoint request closes project admission even without an account binding. A
 
 ## Context Measurement and Compaction
 
-The stable protocol inspected here exposes accounting counters and model capacity, but does not establish those counters as a current occupied-context measurement. Consequently `host.usage.occupied_tokens` remains null and `occupancy_confirmed` remains false. Cumulative usage may exceed the context window. The adapter does not divide either accounting total by capacity, emit a guessed context observation, or clear a context gate on that basis. Required context telemetry must still come from a reliable consuming-host integration.
+The default transport keeps accounting counters and model capacity separate from context measurements: `host.usage.occupied_tokens` remains null and `occupancy_confirmed` remains false. Cumulative usage may exceed capacity. The opt-in [versioned native source](codex-native-context.md) uses the explicitly inspected 0.179.0 TUI contract for `last.totalTokens` and retains a separate, clearly labeled native active-context report. It is not an independent full-context measurement and does not feed or clear the monitor context gate. Required continuous context telemetry still needs a reliable consuming-host integration.
 
 The default CLI bridge observes provider automatic compaction requested by native settings and requests checkpoint rather than claiming safe continuation. The opt-in [`--compaction-host` exchange](codex-automatic-compaction.md) adds trusted measurements and semantic acknowledgment at completed work boundaries, supervised native compaction and one continuation per verified compaction. Unrequested native compaction during work still requests checkpoint. The top-level `compaction.confirmed` remains unknown; inspect `host.compaction_control` and the durable compaction session for supervised results. Native event confirmation and semantic revalidation are distinct facts.
 
@@ -63,7 +63,7 @@ python3 scripts/validate_adapters.py
 
 Fake-server coverage exercises initialization without turns, native IDs and settings, public CLI launch, final evidence, accounting/context separation, malformed and oversized messages, output limits, request deadlines, duplicate/foreign events, permission refusal, rerouting, confirmed interruption, native compaction plus host revalidation, callback failures, and checkpoint preservation after writers stop. The existing [simulated lifecycle](guardian-lifecycle-validation.md) separately covers verified Git push and continuation.
 
-Reliable live occupied-context measurement, live validation of the new CLI host exchange and continuation, validation beyond the single authenticated smoke invocation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.
+Independent full-context measurement, live validation of the CLI host exchange and continuation, validation beyond the single authenticated smoke invocation, existing-chat attachment, multi-host supervision, and crash/orphan adoption remain separate work. A live trial requires a separately authorized usage allowance; no automatic live probe is part of setup or the tests.
 
 See the [read-only preflight and bounded trial guide](codex-host-preflight.md) for the authenticated account check, isolated fixture preparation, and explicit live opt-in. Account-read success does not establish model execution or occupied-context metering.
 

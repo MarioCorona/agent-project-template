@@ -15,7 +15,7 @@ python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project launch
 
 `--transport host` also supports this option for Codex. Other providers, `exec`, disabled compaction, and fresh-context recovery reject it before consuming an execution claim. The default bridge retains its single-work-turn behavior.
 
-The consuming host must implement the exchange below. Enabling the option supplies neither telemetry nor a host service. This cannot attach to an existing chat or measure the coordinating conversation. Native accounting retains unknown occupancy. Measurements occur only at settled work boundaries; an independent integration remains necessary for continuous telemetry or a monitor policy requiring fresh context observations during work.
+The consuming host must implement the exchange below. With the optional [versioned native source](codex-native-context.md), native active-context reports supply occupancy, while the host still supplies safe boundaries, durable state and semantic reconciliation. Enabling the option supplies neither telemetry nor a host service. This cannot attach to an existing chat or measure the coordinating conversation. Native accounting retains unknown occupancy. Measurements occur only at settled work boundaries; an independent integration remains necessary for continuous telemetry or a monitor policy requiring fresh context observations during work.
 
 ## Trusted Host Exchange
 
@@ -34,7 +34,7 @@ Each request contains:
 | `handoff` | Workspace-relative durable handoff path |
 | `pending` | Null at a boundary; controller request ID and evidence hashes during revalidation |
 
-At `boundary`, the work turn has completed. Settle external writes/tools, refresh and save the handoff with the task, decisions, governing revisions, unresolved findings, evidence, and next action, and obtain a genuine current occupied-context measurement. `work_remaining` reports whether this assignment still has unfinished work. Do not derive occupancy from `last` or cumulative usage accounting.
+At `boundary`, the work turn has completed. Settle external writes/tools, refresh and save the handoff with the task, decisions, governing revisions, unresolved findings, evidence, and next action, and obtain a genuine current occupied-context measurement. `work_remaining` reports whether this assignment still has unfinished work. For the default external source, do not derive occupancy from unverified `last` or cumulative usage accounting. The explicitly inspected native source uses its separate versioned contract and includes a `measurement` object in requests; host responses must match its count exactly.
 
 At `revalidate`, the native compaction lifecycle and terminal turn have been observed. Re-read the saved handoff, governing instructions and sources, decisions, and unresolved findings; reconcile their meaning and obtain a new genuine measurement. `revalidated: true` is the trusted host's explicit semantic assertion; hashes alone cannot establish it. Preserve the handoff and evidence unchanged until confirmation. The bridge additionally verifies their hashes. The unfinished task must remain unfinished through this phase; continuation performs its next action.
 

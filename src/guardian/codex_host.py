@@ -8,6 +8,7 @@ import time
 
 from . import compat
 from .controller import encoded, require, text
+from .native_context import native_context_sample
 
 MAX_LINE = 64 * 1024
 MAX_OUTPUT = 4 * 1024 * 1024
@@ -70,6 +71,10 @@ class CodexAppServer:
         self.agent_messages = {}
         self.continuation_permit = False
         self.compaction_control = None
+        self.native_context_version = None
+        self.context_sample = None
+        self.context_sample_at = None
+        self.context_sequence = 0
 
     def connect(self):
         require(self.process is None and not self.closed, 'App Server cannot be restarted on the same client')
@@ -169,6 +174,11 @@ class CodexAppServer:
             return
         if method == 'thread/tokenUsage/updated':
             self.usage = usage_sample(params.get('tokenUsage'))
+            if self.native_context_version:
+                self.context_sequence += 1
+                self.context_sample = native_context_sample(self.usage, self.native_context_version,
+                    self.thread_id, self.turn_id, self.context_sequence, time.time())
+                self.context_sample_at = time.monotonic()
         elif method in ('item/started', 'item/completed'):
             item = params.get('item', {})
             require(isinstance(item, dict), 'Invalid native item')
@@ -260,6 +270,15 @@ class CodexAppServer:
         self.turn_requested = False
         self.turn_status = None
         return self.start_turn(task)
+
+    def current_context(self):
+        """Use only a fresh native report belonging to this completed owned turn."""
+        require(self.turn_status == 'completed' and self.context_sample is not None and
+                self.context_sample['thread_id'] == self.thread_id and self.context_sample['turn_id'] == self.turn_id and
+                self.context_sample_at is not None and
+                0 <= time.monotonic() - self.context_sample_at <= 120,
+                'Fresh native context report is unavailable at this completed turn boundary')
+        return dict(self.context_sample)
 
     def fork_for_compaction_test(self, source_thread, source_turn, model, effort):
         """Create one read-only diagnostic branch; it can never start a work turn."""
@@ -387,6 +406,9 @@ class CodexAppServer:
                     semantic_revalidation=self.semantic_revalidation)
         if self.compaction_control is not None:
             summary['compaction_control'] = self.compaction_control
+        if self.native_context_version:
+            summary['context_reporting'] = dict(version=self.native_context_version,
+                measurement=self.context_sample, independently_verified=False)
         return summary
 
     def close(self):

@@ -12,7 +12,7 @@ This command needs no guardian ledger, installs no watcher, and creates no consu
 
 The report omits account email, account IDs, credentials, credit details, and raw provider error payloads. It exposes authentication kind/presence, normalized quota-window durations, reset times, and percentages. `OBSERVED` means the requested reads succeeded; it is not permission to spend quota, an entitlement check for a model, or a context measurement. A logged-out account remains explicitly absent. Failed quota reads retain unknown values rather than inventing capacity.
 
-The [official App Server reference](https://learn.chatgpt.com/docs/app-server) documents the account methods. The inspected stable protocol and [hook reference](https://learn.chatgpt.com/docs/hooks) do not establish a current occupied-context counter. Token-accounting fields remain distinct from occupied context; compact hooks expose lifecycle/trigger information, not such a counter. Consequently this increment does not enable automatic occupied-context thresholds from accounting totals.
+The [official App Server reference](https://learn.chatgpt.com/docs/app-server) documents the account methods. This account-only probe cannot obtain a thread context sample. The default adapter preserves unknown occupancy; the optional [native reporting source](codex-native-context.md) now uses inspected 0.179.0 source semantics for a separate active-context report during owned turns. Neither cumulative accounting nor compact-hook lifecycle events establish an independent full-context measurement.
 
 ## Prepare Without Models
 

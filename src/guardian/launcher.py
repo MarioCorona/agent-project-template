@@ -137,7 +137,7 @@ class Launcher:
             return self.controller.ingest(event, 'runner', fresh=True)
 
     def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None,
-                transport='exec', write_scopes=None, compaction_host=False):
+                transport='exec', write_scopes=None, compaction_host=False, context_source='external'):
         require(transport in {'exec', *HOST_TRANSPORTS}, 'Unknown launcher transport')
         write_scopes = validate_write_scopes(write_scopes)
         monitor = Monitor(self.controller)
@@ -149,6 +149,12 @@ class Launcher:
         monitor.admit(plan['requested']['provider'])
         provider = plan['requested']['provider']
         hosted = transport in HOST_TRANSPORTS
+        require(context_source in {'external', 'codex-native'}, 'Unknown context source')
+        context_version = None
+        if context_source == 'codex-native':
+            require(hosted and provider == 'codex', 'Native context reporting requires Codex host transport')
+            from .native_context import native_context_version
+            context_version = native_context_version(executable or provider)
         require(transport != 'app-server' or provider == 'codex', 'App Server transport supports only Codex')
         adapter = self.router.render_adapter(run_id, self.repository)
         compactor = Compaction(self.controller)
@@ -190,6 +196,8 @@ class Launcher:
                            usage_scope='last provider terminal event; not a billing total',
                            initial_evidence=initial_evidence, final_evidence=[], final_evidence_sequence=None,
                            terminal_delivery='PENDING', compaction=compaction, transport=transport, write_scopes=write_scopes)
+        if context_version:
+            observation.update(context_source=context_source, native_context_version=context_version)
         with self.controller.transaction():
             require(compaction_fingerprint(compactor.policy()) == compaction['policy_fingerprint'], 'Compaction policy changed before launch claim')
             require(self.router.policy()[1] == plan['policy_fingerprint'], 'Policy changed before launch claim')
@@ -235,6 +243,8 @@ class Launcher:
                     stop_file=str(directory / compat.STOP_REQUEST), instructions=instructions)
                 if compaction_host:
                     prompt_data['host_settings']['compaction_host'] = True
+                if context_version:
+                    prompt_data['host_settings'].update(context_source=context_source, native_context_version=context_version)
                 if provider == 'claude':
                     # The bridge prepends its own executable; the final instructions replace the
                     # exec prompt so recovery guidance reaches the model through the same channel.

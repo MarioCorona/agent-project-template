@@ -59,6 +59,7 @@ def main():
         require(payload.get('context_recovery') == recovery, 'Host recovery packet differs from the counted plan')
         Monitor(controller).admit('codex')
         client = CodexAppServer(run_id, [args.executable, 'app-server', '--stdio'], root, own_process_group=False).connect()
+        client.native_context_version = settings.get('native_context_version')
         client.start_thread(settings['instructions'], settings['requested'], payload['compaction'])
         if settings.get('compaction_host'):
             require(payload['compaction']['mode'] == 'NATIVE_REQUESTED' and not recovery,
@@ -90,6 +91,8 @@ def main():
             cycle.continue_work()
         publish()
         require(client.turn_status == 'completed', 'Native turn failed or was interrupted')
+        if client.native_context_version:
+            client.current_context()
         # Automatic native compaction has no trusted semantic reread acknowledgment here.
         require(not client.compactions or cycle and client.semantic_revalidation,
                 'Native compaction requires host revalidation before continuation')

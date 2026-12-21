@@ -33,6 +33,11 @@ class CompactionCycle:
                        thread_id=self.client.thread_id, turn_id=self.client.turn_id,
                        phase=phase, sequence=self.sequence, capacity=self.plan['context_window_tokens'],
                        handoff=self.handoff, pending=pending)
+        measurement = None
+        if self.client.native_context_version:
+            measurement = self.client.current_context()
+            require(measurement['capacity'] == request['capacity'], 'Native context capacity differs from the launch basis')
+            request['measurement'] = measurement
         # Requests/responses are run-private, nonce-bound, bounded, and atomically published.
         temporary = self.directory / (request['request_id'] + '.tmp')
         temporary.write_text(encoded(request), encoding='utf-8')
@@ -70,10 +75,16 @@ class CompactionCycle:
                 'Invalid host occupied-context measurement')
         require(all(type(result[k]) is bool for k in ('safe_point', 'work_remaining', 'revalidated')),
                 'Invalid compaction host assertions')
+        if measurement:
+            require(result['used_tokens'] == measurement['used_tokens'],
+                    'Host cannot replace the native context report with another measurement')
         Monitor(self.controller).admit('codex')
         self.client.compaction_control['occupancy'] = dict(
             used_tokens=result['used_tokens'], capacity=result['capacity'], sequence=self.sequence,
             received_at=time.time(), source='trusted host', phase=phase)
+        if measurement:
+            self.client.compaction_control['occupancy'].update(
+                source=measurement['source'], kind=measurement['kind'], independently_verified=False)
         return result
 
     def boundary(self):
