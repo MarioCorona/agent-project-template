@@ -4,6 +4,24 @@ Reusable templates, agent instructions, and design documentation rules for softw
 
 The toolkit includes specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has fake-process coverage and one [authenticated Codex smoke validation](docs/guardian-live-validation.md). One [authenticated Claude Code exec validation](docs/claude-exec-live-validation.md) completed on Windows and passed independent handoff verification. Native named-agent discovery remains unverified.
 
+## Quick Start
+
+From a downloaded or cloned copy, install an independent user-local snapshot:
+
+```sh
+python3 scripts/install.py
+```
+
+Then initialize a new or existing project using the installed command:
+
+```sh
+agents-monitor init /path/to/my-project
+```
+
+The terminal wizard asks only missing configuration questions. For agent/script use, pass `--answers /path/to/confirmed-answers.json --non-interactive`; use `--dry-run` to preview without writing. Existing project files and saved preferences are preserved. Initialization makes no model calls and starts no monitor.
+
+See the [installation guide](docs/installation.md) for command paths and `PATH` setup, Windows, versioned snapshots, project pins, partial configuration, and the shared `agents-monitor guardian` CLI.
+
 ## Repository Layout
 
 - `AGENTS.md`: instructions for maintaining this repository.

@@ -1,6 +1,8 @@
 # Project Bootstrap CLI
 
-The agent conducts the configuration conversation, in Spanish by default, and records prose answers in English. The CLI inspects persisted answers and applies file operations; it never prompts on stdin, executes configured commands, runs a model, commits, or pushes. Python 3.11 or later is required; the CLI uses only the standard library.
+This guide describes the low-level `initialize_project.py` interface. The agent conducts its configuration conversation, in Spanish by default, and records prose answers in English. This low-level CLI inspects persisted answers and applies file operations; it never prompts on stdin, executes configured commands, runs a model, commits, or pushes. Python 3.11 or later is required; the CLI uses only the standard library.
+
+The [installed `agents-monitor init` front end](../docs/installation.md) reuses this implementation and adds an optional English terminal wizard, one-command preview/generation, resumable answers, and a toolkit version record. Noninteractive use keeps the agent-led workflow below. Monitor/model execution remains a separate opt-in operation.
 
 ## 1. Inspect Context and Missing Answers
 

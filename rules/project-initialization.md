@@ -4,6 +4,8 @@ These rules apply when initializing a consuming project from this repository.
 
 Use the [bootstrap CLI workflow](bootstrap-cli.md) for inspection, incremental answer persistence, preview, generation, and reconciliation. The agent owns the interactive conversation; the script never invents answers or runs project checks.
 
+The [installed front end](../docs/installation.md) provides `agents-monitor init` for new and existing projects. Its optional terminal wizard collects explicit English answers without a model; it applies the same configuration schema, conditional questions, preservation rules and static adapter validation. In agent-led sessions use `--non-interactive` and confirmed English answer files. `.agents-monitor.json` records the exact toolkit snapshot; it does not grant runtime or Git authority.
+
 1. Read existing project instructions and configuration, if present, and inspect available context. Preserve existing files.
 2. Ask interactively only for missing configuration decisions: project name, purpose and initial scope; project type, selected technologies and intentionally deferred technology choices; independent HLD and LLD approval authorities and agent approval criteria when applicable; required completion checks; and branch, commit and push policies.
 3. Save answers in English in the consuming project's root `PROJECT_CONFIG.md`, starting from `templates/PROJECT_CONFIG.md`. Pending values are unanswered questions, not authorization or defaults. Record intentionally deferred choices explicitly.

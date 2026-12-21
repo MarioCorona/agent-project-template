@@ -1,0 +1,243 @@
+"""Exercise installed commands independently of the downloaded checkout."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from scripts.initialize_project import missing_answers, read_configuration
+from scripts.toolkit_distribution import ROOT, collect
+from fakes import requires_symlinks
+
+
+class ToolkitInstallationTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name).resolve()
+        self.source = self.base / 'download'
+        for relative, content in collect(ROOT).items():
+            path = self.source / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        self.prefix = self.base / 'installed toolkit'
+        self.bin = self.base / 'command bin'
+        self.project = self.base / 'new project'
+        self.answers = json.loads((ROOT / 'examples/bootstrap-answers.json').read_text())
+        self.answer_file = self.base / 'answers.json'
+        self.answer_file.write_text(json.dumps(self.answers))
+        self.env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+
+    def run_command(self, args, expected=0, input_text=None):
+        result = subprocess.run(args, input=input_text, capture_output=True, text=True,
+                                cwd=self.base, env=self.env, timeout=15)
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result
+
+    def install(self, expected=0, extra=()):
+        result = self.run_command([sys.executable, str(self.source / 'scripts/install.py'),
+            '--prefix', str(self.prefix), '--bin-dir', str(self.bin), *extra], expected)
+        value = json.loads(result.stdout if result.stdout else result.stderr)
+        if expected == 0:
+            self.installed = value
+        return value
+
+    def tool(self, *args, expected=0, input_text=None):
+        return self.run_command([self.installed['command'], *map(str, args)], expected, input_text)
+
+    def initialize(self, expected=0, extra=()):
+        result = self.tool('init', self.project, '--answers', self.answer_file,
+                           '--non-interactive', *extra, expected=expected)
+        return json.loads(result.stdout or result.stderr)
+
+    def snapshot(self):
+        return {p.relative_to(self.project).as_posix(): p.read_bytes()
+                for p in self.project.rglob('*') if p.is_file()}
+
+    def test_installed_command_survives_moving_download_and_initializes_empty_project(self):
+        installed = self.install()
+        self.source.rename(self.base / 'download-moved')
+        version = json.loads(self.tool('--version').stdout)
+        self.assertEqual(version['content_sha256'], installed['content_sha256'])
+        result = self.initialize()
+        self.assertEqual(result['status'], 'initialized')
+        self.assertEqual(result['model_calls'], 0)
+        self.assertFalse(result['monitor_started'])
+        self.assertTrue((self.project / 'AGENTS.md').is_file())
+        self.assertNotIn('Commit and push changes when appropriate', (self.project / 'AGENTS.md').read_text())
+        self.assertTrue((self.project / 'docs/design/HLD.md').is_file())
+        self.assertIn('Status: Draft', (self.project / 'docs/design/HLD.md').read_text())
+        self.assertFalse((self.project / '.agent-runtime').exists())
+        record = json.loads((self.project / '.agents-monitor.json').read_text())
+        self.assertEqual(record['toolkit']['content_sha256'], installed['content_sha256'])
+        check = self.run_command([sys.executable, str(self.project / 'scripts/validate_adapters.py'),
+            '--project', str(self.project), '--providers', 'codex', 'claude'])
+        self.assertIn('PASS', check.stdout)
+
+    def test_existing_project_keeps_instructions_source_and_saved_preferences(self):
+        self.install()
+        self.project.mkdir()
+        (self.project / 'README.md').write_text('Existing project readme.\n')
+        (self.project / 'AGENTS.md').write_text('Existing project instructions.\n')
+        (self.project / 'PROJECT_CONFIG.md').write_text('# Saved notes\n\n- Name: Existing Name\n\nKeep this note.\n')
+        (self.project / 'src').mkdir()
+        (self.project / 'src/custom.txt').write_text('Existing source.\n')
+        self.answer_file.write_text(json.dumps({k: v for k, v in self.answers.items() if k != 'name'}))
+        result = self.initialize(expected=2)
+        self.assertEqual(result['status'], 'needs_reconciliation')
+        self.assertIn('AGENTS.md', result['preserved'])
+        self.assertIn('README.md', result['preserved'])
+        self.assertEqual((self.project / 'README.md').read_text(), 'Existing project readme.\n')
+        self.assertEqual((self.project / 'AGENTS.md').read_text(), 'Existing project instructions.\n')
+        self.assertEqual((self.project / 'src/custom.txt').read_text(), 'Existing source.\n')
+        saved, notes = read_configuration(self.project)
+        self.assertEqual(saved['name'], 'Existing Name')
+        self.assertIn('Keep this note.', notes)
+
+    def test_reinstall_and_repeated_initialization_are_idempotent(self):
+        first = self.install()
+        self.initialize()
+        before = self.snapshot()
+        second = self.install()
+        self.assertEqual(first['content_sha256'], second['content_sha256'])
+        self.assertEqual(len(list((self.prefix / 'versions').iterdir())), 1)
+        result = self.initialize()
+        self.assertTrue(all(item['action'] == 'unchanged' for item in result['files']))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_init_dry_run_saves_neither_configuration_nor_generated_files(self):
+        self.install()
+        result = self.initialize(extra=('--dry-run',))
+        self.assertEqual(result['status'], 'planned')
+        self.assertFalse(self.project.exists())
+
+    def test_install_dry_run_creates_no_installation(self):
+        result = self.install(extra=('--dry-run',))
+        self.assertEqual(result['status'], 'planned')
+        self.assertFalse(self.prefix.exists())
+        self.assertFalse(self.bin.exists())
+
+    def test_noninteractive_init_returns_questions_without_creating_project(self):
+        self.install()
+        result = json.loads(self.tool('init', self.project, '--non-interactive', expected=2).stdout)
+        self.assertEqual(result['status'], 'needs_answers')
+        self.assertIn('name', [item['key'] for item in result['questions']])
+        self.assertFalse(self.project.exists())
+
+    def test_partial_answers_survive_process_restart_and_are_not_asked_again(self):
+        self.install()
+        self.answer_file.write_text(json.dumps({'name': 'Saved Name'}))
+        self.initialize(expected=2)
+        result = json.loads(self.tool('init', self.project, '--non-interactive', expected=2).stdout)
+        self.assertEqual(result['answers']['name'], 'Saved Name')
+        self.assertNotIn('name', [item['key'] for item in result['questions']])
+        self.assertEqual(list(self.project.iterdir()), [self.project / 'PROJECT_CONFIG.md'])
+
+    def test_terminal_wizard_collects_conditional_questions_and_generates_project(self):
+        self.install()
+        answers = {}
+        lines = []
+        while missing_answers(answers):
+            key = missing_answers(answers)[0]
+            value = self.answers[key]
+            lines.append(json.dumps(value) if isinstance(value, (list, dict)) else value)
+            answers[key] = value
+        result = self.tool('init', self.project, '--interactive', input_text='\n'.join(lines) + '\n')
+        self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
+        self.assertIn('Initialization plan:', result.stderr)
+        self.assertIn('lld_criteria:', result.stderr)
+        self.assertEqual(read_configuration(self.project)[0], self.answers)
+
+    def test_terminal_eof_retains_valid_answers_for_resume(self):
+        self.install()
+        result = self.tool('init', self.project, '--interactive', input_text='Saved Name\n', expected=2)
+        self.assertTrue(json.loads(result.stdout)['interrupted'])
+        self.assertEqual(read_configuration(self.project)[0], {'name': 'Saved Name'})
+        self.answer_file.write_text(json.dumps({k: v for k, v in self.answers.items() if k != 'name'}))
+        self.initialize()
+        self.assertEqual(read_configuration(self.project)[0]['name'], 'Saved Name')
+
+    def test_unrelated_command_is_not_overwritten(self):
+        self.bin.mkdir()
+        launcher = self.bin / ('agents-monitor.cmd' if os.name == 'nt' else 'agents-monitor')
+        launcher.write_text('Unrelated user command.\n')
+        self.install(expected=1)
+        self.assertEqual(launcher.read_text(), 'Unrelated user command.\n')
+        self.assertFalse(self.prefix.exists())
+
+    def test_user_edits_to_installed_launcher_are_preserved(self):
+        self.install()
+        launcher = Path(self.installed['command'])
+        launcher.write_text('User-edited launcher.\n')
+        record = (self.prefix / 'installation.json').read_bytes()
+        self.install(expected=1)
+        self.assertEqual(launcher.read_text(), 'User-edited launcher.\n')
+        self.assertEqual((self.prefix / 'installation.json').read_bytes(), record)
+
+    def test_changed_installed_snapshot_is_detected_before_initialization(self):
+        self.install()
+        (Path(self.installed['snapshot']) / 'templates/AGENTS.md').write_text('Changed template.\n')
+        result = self.tool('init', self.project, '--answers', self.answer_file, '--non-interactive', expected=1)
+        self.assertIn('snapshot has changed', result.stderr)
+        self.assertFalse(self.project.exists())
+        self.install(expected=1)
+
+    def test_new_toolkit_snapshot_keeps_old_version_and_project_pin(self):
+        first = self.install()
+        self.initialize()
+        before = self.snapshot()
+        (self.source / 'README.md').write_text('New toolkit release.\n')
+        second = self.install()
+        self.assertNotEqual(first['content_sha256'], second['content_sha256'])
+        self.assertEqual(len(list((self.prefix / 'versions').iterdir())), 2)
+        result = self.tool('init', self.project, '--answers', self.answer_file, '--non-interactive', expected=1)
+        self.assertIn('pinned to another toolkit', result.stderr)
+        self.assertEqual(self.snapshot(), before)
+        result = self.run_command([sys.executable, str(Path(first['snapshot']) / 'scripts/agents_monitor.py'),
+            'init', str(self.project), '--non-interactive'])
+        self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
+
+    def test_toolkit_source_cannot_be_initialized_as_a_consuming_project(self):
+        result = self.run_command([sys.executable, str(self.source / 'scripts/agents_monitor.py'),
+            'init', str(self.source), '--answers', str(self.answer_file), '--non-interactive'], expected=1)
+        self.assertIn('toolkit itself', result.stderr)
+        self.assertFalse((self.source / 'PROJECT_CONFIG.md').exists())
+
+    def test_installed_command_also_rejects_a_separate_toolkit_checkout(self):
+        self.install()
+        result = self.tool('init', self.source, '--answers', self.answer_file, '--non-interactive', expected=1)
+        self.assertIn('toolkit checkout', result.stderr)
+        self.assertFalse((self.source / 'PROJECT_CONFIG.md').exists())
+
+    def test_guardian_help_works_from_installed_shared_engine_without_a_ledger(self):
+        self.install()
+        result = self.tool('guardian', '--help')
+        self.assertIn('configure-compaction', result.stdout)
+        self.assertFalse((self.base / '.agent-runtime').exists())
+
+    @requires_symlinks
+    def test_symlinked_install_destination_is_rejected_before_writes(self):
+        outside = self.base / 'outside'
+        outside.mkdir()
+        self.prefix.symlink_to(outside, target_is_directory=True)
+        self.install(expected=1)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertFalse(self.bin.exists())
+
+    @requires_symlinks
+    def test_symlinked_project_destination_is_rejected_before_generation(self):
+        self.install()
+        outside = self.base / 'outside'
+        outside.mkdir()
+        self.project.mkdir()
+        (self.project / 'docs').symlink_to(outside, target_is_directory=True)
+        self.initialize(expected=1)
+        self.assertEqual(list(self.project.iterdir()), [self.project / 'docs'])
+        self.assertEqual(list(outside.iterdir()), [])
+
+
+if __name__ == '__main__':
+    unittest.main()

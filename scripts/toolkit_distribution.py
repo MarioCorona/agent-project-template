@@ -1,0 +1,175 @@
+"""Offline, versioned toolkit installation using only the Python standard library."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+PAYLOAD = ('agents', 'templates', 'rules', 'scripts', 'src', 'docs', 'examples')
+SNAPSHOT = 'TOOLKIT.json'
+INSTALLATION = 'installation.json'
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def destination(path):
+    path = Path(path).expanduser().absolute()
+    for part in (path, *path.parents):
+        require(not part.is_symlink(), 'Installation destinations cannot use symlinks: ' + str(part))
+    return path
+
+
+def collect(root):
+    root = Path(root)
+    files = {}
+    for directory in PAYLOAD:
+        folder = root / directory
+        require(folder.is_dir() and not folder.is_symlink(), 'Missing toolkit directory: ' + directory)
+        for path in sorted(folder.rglob('*')):
+            relative = path.relative_to(root)
+            if '__pycache__' in relative.parts or path.suffix in {'.pyc', '.pyo'}:
+                continue
+            require(not path.is_symlink(), 'Toolkit payload cannot contain symlinks: ' + str(relative))
+            if path.is_file():
+                files[relative.as_posix()] = path.read_bytes()
+    readme = root / 'README.md'
+    require(readme.is_file() and not readme.is_symlink(), 'Missing toolkit README.md')
+    files['README.md'] = readme.read_bytes()
+    return files
+
+
+def hashes(files):
+    return {name: hashlib.sha256(body).hexdigest() for name, body in sorted(files.items())}
+
+
+def fingerprint(file_hashes):
+    return hashlib.sha256(json.dumps(file_hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def describe(root=ROOT, files=None):
+    root = Path(root)
+    files = collect(root) if files is None else files
+    file_hashes = hashes(files)
+    digest = fingerprint(file_hashes)
+    marker = root / SNAPSHOT
+    if marker.exists():
+        require(not marker.is_symlink(), 'Toolkit snapshot manifest cannot use symlinks')
+        record = json.loads(marker.read_text(encoding='utf-8'))
+        require(isinstance(record, dict) and type(record.get('schema_version')) is int and
+                record.get('schema_version') == 1 and record.get('files') == file_hashes and
+                record.get('content_sha256') == digest, 'Installed toolkit snapshot has changed or is incomplete')
+        return record
+    revision = None
+    if (root / '.git').exists():
+        result = subprocess.run(['git', '-C', str(root), 'rev-parse', '--verify', 'HEAD'],
+                                capture_output=True, text=True, timeout=5, check=False)
+        if result.returncode == 0:
+            revision = result.stdout.strip()
+    return dict(schema_version=1, content_sha256=digest, source_revision=revision, files=file_hashes)
+
+
+def replace_file(path, content, previous=None, executable=False):
+    """Replace only the exact preflighted file; unrelated edits remain untouched."""
+    require(not path.is_symlink(), 'Destination cannot use symlinks: ' + str(path))
+    current = path.read_bytes() if path.exists() else None
+    require(current == previous, 'Destination changed during installation: ' + str(path))
+    temporary = path.with_name('.' + path.name + '.' + uuid.uuid4().hex)
+    try:
+        with temporary.open('xb') as stream:
+            stream.write(content)
+        if executable:
+            temporary.chmod(0o755)
+        temporary.replace(path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def defaults():
+    if os.name == 'nt':
+        prefix = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))) / 'agents-monitor'
+        return prefix, prefix / 'bin'
+    return Path.home() / '.local/share/agents-monitor', Path.home() / '.local/bin'
+
+
+def launcher_text(snapshot):
+    script = snapshot / 'scripts/agents_monitor.py'
+    if os.name == 'nt':
+        require(not any(c in str(sys.executable) + str(script) for c in ('"', '\n', '\r')),
+                'Unsupported character in launcher paths')
+        interpreter = str(sys.executable).replace('%', '%%')
+        target = str(script).replace('%', '%%')
+        return ('@echo off\r\nsetlocal DisableDelayedExpansion\r\n'
+                'set PYTHONDONTWRITEBYTECODE=1\r\n"' + interpreter + '" "' + target + '" %*\r\n')
+    return ('#!/bin/sh\n# Managed by agents-monitor install.\n'
+            'export PYTHONDONTWRITEBYTECODE=1\nexec ' + shlex.quote(sys.executable) + ' ' +
+            shlex.quote(str(script)) + ' "$@"\n')
+
+
+def install(prefix=None, bin_dir=None, dry_run=False, source=ROOT):
+    default_prefix, default_bin = defaults()
+    prefix = destination(prefix if prefix is not None else default_prefix)
+    bin_dir = destination(bin_dir if bin_dir is not None else default_bin)
+    source = Path(source).resolve()
+    require(not prefix.is_relative_to(source) and not bin_dir.is_relative_to(source),
+            'Install outside the source toolkit checkout')
+    for path in (prefix, bin_dir):
+        require(not path.exists() or path.is_dir(), 'Installation destination must be a directory: ' + str(path))
+    payload = collect(source)
+    description = describe(source, payload)
+    version = description['content_sha256']
+    versions = destination(prefix / 'versions')
+    snapshot = destination(versions / version)
+    marker = destination(prefix / INSTALLATION)
+    launcher = destination(bin_dir / ('agents-monitor.cmd' if os.name == 'nt' else 'agents-monitor'))
+    content = launcher_text(snapshot).encode('utf-8')
+    old_record = marker.read_bytes() if marker.exists() else None
+    old_launcher = launcher.read_bytes() if launcher.exists() else None
+    if old_record is not None:
+        record = json.loads(old_record)
+        require(isinstance(record, dict) and record.get('schema_version') == 1 and record.get('launcher') == str(launcher),
+                'Existing installation does not match this launcher directory')
+        require(old_launcher is None or old_launcher == content or
+                hashlib.sha256(old_launcher).hexdigest() == record.get('launcher_sha256'),
+                'Installed launcher was edited; preserve it and reconcile manually')
+    else:
+        require(old_launcher is None or old_launcher == content,
+                'Refusing to replace an unrelated agents-monitor command')
+    if snapshot.exists():
+        require(snapshot.is_dir() and (snapshot / SNAPSHOT).is_file(), 'Existing snapshot is incomplete')
+        require(describe(snapshot)['content_sha256'] == version, 'Existing snapshot differs from its version')
+    result = dict(status='planned' if dry_run else 'installed', command=str(launcher), prefix=str(prefix),
+                  snapshot=str(snapshot), content_sha256=version, source_revision=description['source_revision'],
+                  path_directory=str(bin_dir), python=sys.executable,
+                  monitor_started=False, model_calls=0)
+    if dry_run:
+        return result
+    versions.mkdir(parents=True, exist_ok=True)
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    if not snapshot.exists():
+        staging = Path(tempfile.mkdtemp(prefix='.snapshot-', dir=versions))
+        try:
+            for relative, body in payload.items():
+                target = staging / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(body)
+            (staging / SNAPSHOT).write_text(json.dumps(description, indent=2) + '\n', encoding='utf-8')
+            staging.rename(snapshot)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
+    replace_file(launcher, content, old_launcher, executable=os.name != 'nt')
+    record = dict(schema_version=1, launcher=str(launcher), launcher_sha256=hashlib.sha256(content).hexdigest(),
+                  content_sha256=version)
+    replace_file(marker, (json.dumps(record, indent=2) + '\n').encode(), old_record)
+    return result
