@@ -6,11 +6,13 @@ The toolkit includes specialist role instructions, adapter templates for both su
 
 ## Quick Start
 
-From a downloaded or cloned copy, install an independent user-local snapshot:
+On a machine with Python 3.11+, Git and SSH access to this private repository, download and install with one command (Linux/macOS):
 
 ```sh
-python3 scripts/install.py
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","main","--","git@github.com:MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
+
+For Windows PowerShell, custom paths or selecting a branch/tag, see [one-command installation](docs/installation.md#install-with-one-command). From an already downloaded checkout, `python3 scripts/install.py` still performs the local installation.
 
 Then initialize a new or existing project using the installed command:
 

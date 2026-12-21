@@ -15,6 +15,44 @@ ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ('agents', 'templates', 'rules', 'scripts', 'src', 'docs', 'examples')
 SNAPSHOT = 'TOOLKIT.json'
 INSTALLATION = 'installation.json'
+DEFAULT_REPOSITORY = 'git@github.com:MarioCorona/agent-project-template.git'
+
+
+def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bin_dir=None,
+                      dry_run=False, shell='posix'):
+    """Print-safe, standalone download/install command; rendering performs no I/O."""
+    require(shell in {'posix', 'powershell'}, 'Unsupported bootstrap shell')
+    require(isinstance(repository, str) and repository and not repository.startswith('-'), 'Invalid bootstrap repository')
+    require(isinstance(ref, str) and ref and not ref.startswith('-'), 'Invalid bootstrap branch or tag')
+    options = []
+    for flag, value in (('--prefix', prefix), ('--bin-dir', bin_dir)):
+        if value is not None:
+            require(isinstance(value, str) and value, 'Invalid bootstrap installation path')
+            options.extend([flag, value])
+    require(not any('\n' in value or '\r' in value for value in [repository, ref, *options]),
+            'Bootstrap arguments must fit on one line')
+    if dry_run:
+        options.append('--dry-run')
+    clone = ['git', 'clone', '--depth', '1', '--branch', ref, '--', repository]
+    def literal(value):
+        if shell == 'posix':
+            # This produces Python string literals; shlex below handles shell quoting.
+            return json.dumps(value, ensure_ascii=False)
+        # Keep double quotes out of the native argument, including on older PowerShell.
+        return "'" + value.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\x22') + "'"
+    def string_list(values):
+        return '[' + ','.join(literal(value) for value in values) + ']'
+    program = (
+        'import subprocess,sys,tempfile; from pathlib import Path; '
+        f'sys.version_info >= (3,11) or sys.exit({literal("Python 3.11+ is required")}); '
+        f't=tempfile.TemporaryDirectory(prefix={literal("agents-monitor-download-")}); p=Path(t.name)/{literal("toolkit")}; '
+        f'subprocess.run({string_list(clone)}+[str(p)],check=True,timeout=120); '
+        f'subprocess.run([sys.executable,str(p/{literal("scripts/install.py")})]+{string_list(options)},check=True,timeout=120); '
+        't.cleanup()'
+    )
+    if shell == 'powershell':
+        return 'py -3 -c "' + program.replace('`', '``').replace('$', '`$') + '"'
+    return shlex.join(['python3', '-c', program])
 
 
 def require(condition, message):

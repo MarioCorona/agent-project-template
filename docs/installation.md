@@ -1,6 +1,36 @@
 # Install Once, Initialize Each Project
 
-The toolkit provides a user-local installer and the `agents-monitor init` command. Python 3.11 or later is required. Installation and initialization use only the standard library; they make no network/model calls, start no monitor, run no configured verification commands, and perform no Git initialization, commit or push in the consuming project.
+The toolkit provides a user-local installer and the `agents-monitor init` command. Python 3.11 or later is required. The local installer and initializer use only the standard library; they make no network/model calls, start no monitor, run no configured verification commands, and perform no Git initialization, commit or push in the consuming project. The optional standalone bootstrap uses Git to download the toolkit before running that local installer.
+
+## Install with One Command
+
+On Linux/macOS or a POSIX shell, copy this single command into the destination machine:
+
+```sh
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","main","--","git@github.com:MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+```
+
+For Windows PowerShell, use the Python launcher:
+
+```powershell
+py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','main','--','git@github.com:MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+```
+
+Prerequisites are Python 3.11+, Git, and network/SSH access to this private repository using the destination machine's existing Git configuration. The bootstrap does not publish the repository, copy credentials, change SSH verification settings, or install system prerequisites.
+
+The command creates a temporary directory, shallow-clones `main`, runs the existing user-local installer with the same Python interpreter, and cleans up the download. Both clone and install have individual 120-second subprocess deadlines and no automatic retry. A failed download prevents installation; an installer failure retains existing user commands and earlier installed snapshots. The standalone command works without a pre-existing checkout and leaves its independent installed snapshot after the temporary clone is removed.
+
+The local installer prints the command path and exact source revision. Existing `PATH` behavior remains unchanged; use the reported absolute command path if the launcher directory is not already available. Repeating the bootstrap installs the current selected version while preserving previous snapshots and existing consuming-project pins. It starts no model, monitor or consuming-project initialization.
+
+To generate commands for a mirror, a specific branch/tag, or custom installation paths, use a downloaded checkout:
+
+```sh
+python3 scripts/install.py --print-command
+python3 scripts/install.py --print-command --shell powershell
+python3 scripts/install.py --print-command --repository YOUR_GIT_URL --ref YOUR_BRANCH_OR_TAG --prefix /path/to/storage --bin-dir /path/to/bin
+```
+
+Rendering with `--print-command` performs no download or installation. Adding `--dry-run` prints a bootstrap that downloads the selected source and only previews installation, without persistent installation writes. Repository/ref/shell options apply only to command generation. These bootstraps execute the installer from the selected repository; select a source you intend to install.
 
 ## Download and Install
 
@@ -82,10 +112,13 @@ Arguments after `guardian` pass to the installed CLI. This retains its existing 
 | `1` | Invalid input, conflicting version, unsafe destination or operation error |
 | `2` | Initialization needs answers or preserved files need reconciliation |
 
+Standalone-bootstrap tests also exercise real local Git downloads, branch/tag selection, quoted installation paths, failed downloads, preserved existing commands, download cleanup and installer dry runs. POSIX commands execute through a real shell; PowerShell payload quoting is checked separately when that shell is unavailable.
+
 The low-level initializer retains its existing commands and behavior. Installed-command tests cross process boundaries, initialize empty/existing projects, move the download, resume partial answers, preserve edits, exercise dry runs and snapshot version pins, validate generated adapters, and load guardian help without a ledger or model call.
 
 ```sh
 python3 -m unittest discover -s test -p test_toolkit_installation.py -v
+python3 -m unittest discover -s test -p test_remote_installation.py -v
 python3 scripts/validate_adapters.py
 python3 -m unittest discover -s test -v
 ```
