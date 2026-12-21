@@ -74,7 +74,7 @@ Optional [context compaction](docs/guardian-compaction.md) requests 70% occupied
 
 The [simulated lifecycle validation](docs/guardian-lifecycle-validation.md) connects task execution, quota/context interruption, checkpoint commit/push, and fresh-process continuation using fake models and real local Git remotes. It verifies that findings and budgets survive recovery; it makes no model calls.
 
-An opt-in [Codex App Server host adapter](docs/codex-host-adapter.md) adds native thread/turn events, bounded interruption, and explicit host-driven compaction to the counted launcher. It has fake-server coverage and one [authenticated App Server smoke validation](docs/codex-host-live-validation.md); automatic occupied-context metering remains unverified.
+An opt-in [Codex App Server host adapter](docs/codex-host-adapter.md) adds native thread/turn events, bounded interruption, and explicit host-driven compaction to the counted launcher. It has fake-server coverage and one [authenticated App Server smoke validation](docs/codex-host-live-validation.md); automatic occupied-context metering remains unverified. An opt-in [automatic compaction cycle](docs/codex-automatic-compaction.md) now connects trusted host boundary measurements, semantic revalidation, and bounded same-thread continuation; its end-to-end validation uses simulated hosts.
 
 ## Generated Project Layout
 

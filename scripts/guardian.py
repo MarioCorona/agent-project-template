@@ -100,6 +100,7 @@ def main():
     launch.add_argument('--write-scope', action='append', default=[], help='Workspace-relative pattern (e.g. src/feature/**) the Claude specialist may edit; repeat up to eight times. Codex keeps its sandbox')
     launch.add_argument('--context-window-tokens', type=int, help='Actual host-confirmed model context capacity; required for configured specialist compaction')
     launch.add_argument('--compaction-handoff', help='Workspace-relative persisted handoff JSON for context compaction')
+    launch.add_argument('--compaction-host', action='store_true', help='Enable trusted host measurement/revalidation exchange for automatic Codex host compaction')
     observation = commands.add_parser('show-execution')
     observation.add_argument('--run', required=True)
     configure_monitor = commands.add_parser('configure-monitor')
@@ -226,7 +227,7 @@ def main():
                 raise ValueError('Task exceeds 16 KiB')
             result = Launcher(controller, Path(__file__).resolve().parents[1]).execute(args.run, args.task.read_text(encoding='utf-8'), evidence_paths=args.evidence,
                 context_window_tokens=args.context_window_tokens, compaction_handoff=args.compaction_handoff, transport=args.transport,
-                write_scopes=args.write_scope)
+                write_scopes=args.write_scope, compaction_host=args.compaction_host)
         elif args.command == 'show-execution':
             result = Launcher(controller, Path(__file__).resolve().parents[1]).observation(args.run)
         elif args.command == 'configure-compaction':

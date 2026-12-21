@@ -15,6 +15,7 @@ from unittest.mock import patch
 from src.guardian import Controller, Policy, SupervisionError
 from src.guardian.compaction import Compaction
 from src.guardian.codex_host import CodexAppServer, usage_sample
+from src.guardian.codex_compaction import CompactionCycle
 from src.guardian.launcher import Launcher
 from src.guardian.monitor import Monitor
 from src.guardian.routing import RuntimeRouter
@@ -29,6 +30,7 @@ MODE = __MODE__
 TRACE = Path(__TRACE__)
 THREAD = 'thread-owned'
 compact_count = 0
+work_count = 0
 def send(value):
     print(json.dumps(value), flush=True)
 def response(message, result):
@@ -76,6 +78,11 @@ for raw in sys.stdin:
                            'cwd':str(Path.cwd()), 'approvalPolicy':'never',
                            'sandbox':{'type':'dangerFullAccess' if MODE=='unsafe-policy' else 'workspaceWrite'}})
     elif method == 'turn/start':
+        work_count += 1
+        work_turn = 'turn-work' if work_count == 1 else 'turn-work-' + str(work_count)
+        if MODE == 'continuation-rejected' and work_count > 1:
+            send({'id':message['id'], 'error':{'code':-1, 'message':'synthetic continuation rejection'}})
+            continue
         if MODE == 'oversized':
             print('x'*70000, flush=True)
             continue
@@ -85,8 +92,8 @@ for raw in sys.stdin:
         if MODE == 'duplicate-key':
             print('{"id":3,"id":3,"result":{}}', flush=True)
             continue
-        response(message, {'turn': {'id':'turn-work', 'status':'inProgress'}})
-        note('turn/started', turn={'id':'turn-work', 'status':'inProgress'})
+        response(message, {'turn': {'id':work_turn, 'status':'inProgress'}})
+        note('turn/started', turn={'id':work_turn, 'status':'inProgress'})
         if MODE in ('semantic', 'semantic-tool'):
             note('item/completed', turnId='turn-work', item={'id':'question-1', 'type':'userMessage'})
             if MODE == 'semantic-tool':
@@ -102,13 +109,13 @@ for raw in sys.stdin:
             continue
         if MODE == 'disconnect':
             sys.exit(0)
-        usage(capacity=100000 if MODE == 'wrong-window' else None if MODE == 'unknown-window' else 200000)
+        usage(work_turn, capacity=100000 if MODE == 'wrong-window' else None if MODE == 'unknown-window' else 200000)
         if MODE == 'auto-compact':
             compact_items('turn-work')
         if MODE not in ('hang', 'interrupt-ack-only'):
             Path('docs').mkdir(exist_ok=True)
-            Path('docs/report.md').write_text('Synthetic App Server final evidence.\\n')
-            note('turn/completed', turn={'id':'turn-work', 'status':'completed'})
+            Path('docs/report.md').write_text('Synthetic App Server final evidence, work turn ' + str(work_count) + '.\\n')
+            note('turn/completed', turn={'id':work_turn, 'status':'completed'})
             if MODE == 'duplicates':
                 note('turn/completed', turn={'id':'turn-work', 'status':'completed'})
                 note('turn/started', turn={'id':'turn-work', 'status':'inProgress'})
@@ -132,8 +139,72 @@ for raw in sys.stdin:
         compact_items(turn)
         if MODE == 'compact-duplicates':
             compact_items(turn)
-        usage(turn)
+        usage(turn, capacity=100000 if MODE == 'compact-wrong-window' else 200000)
         note('turn/completed', turn={'id':turn, 'status':'completed'})
+'''
+
+COMPACTION_HOST = '''import hashlib, json, time
+from pathlib import Path
+ROOT = Path(__ROOT__)
+MODE = __MODE__
+seen = set()
+while True:
+    for path in ROOT.glob('.agent-runtime/guardian/executions/*/compaction-host/request.json'):
+        request = json.loads(path.read_text())
+        key = request['request_id']
+        if key in seen:
+            continue
+        seen.add(key)
+        # A trusted integration reads the preserved state and supplies actual
+        # measurements. These synthetic observations never use token accounting.
+        handoff = json.loads((ROOT / request['handoff']).read_text())
+        assert handoff['run_id'] == request['run_id']
+        after = request['phase'] == 'revalidate'
+        if not after and request['turn_id'] == 'turn-work':
+            handoff['open_findings'].append('Boundary finding must survive compaction and continuation.')
+            handoff['next_action'] = 'Inspect the boundary finding before finishing the assigned audit.'
+            (ROOT / request['handoff']).write_text(json.dumps(handoff))
+        more = MODE != 'finished' and (request['turn_id'] == 'turn-work' or after or MODE == 'exhausted')
+        occupied = (145000 if MODE == 'ineffective' else 100000) if after else (150000 if more else 100000)
+        if MODE == 'checkpoint':
+            occupied = 160000
+        if MODE == 'not-due':
+            occupied = 100000
+        result = {k:request[k] for k in ('v', 'request_id', 'run_id', 'thread_id', 'turn_id', 'phase', 'sequence', 'capacity')}
+        result.update(used_tokens=occupied, safe_point=MODE != 'unsafe', work_remaining=more,
+                      revalidated=after and MODE != 'unvalidated')
+        if after:
+            pending = request['pending']
+            for ref in [pending['handoff_ref']] + pending['evidence_refs']:
+                assert hashlib.sha256((ROOT / ref['path']).read_bytes()).hexdigest() == ref['sha256']
+            if MODE == 'tampered':
+                (ROOT / request['handoff']).write_text(json.dumps(dict(handoff, next_action='Changed after compaction.')))
+            if MODE == 'tampered-evidence':
+                (ROOT / pending['evidence_refs'][0]['path']).write_text('Changed governing clause.')
+            if MODE == 'wrong-after':
+                result['turn_id'] = 'foreign-turn'
+        if MODE == 'wrong-run':
+            result['run_id'] = 'foreign-run'
+        if MODE == 'replay':
+            result['sequence'] -= 1
+        if MODE == 'wrong-capacity':
+            result['capacity'] = 400000
+        with (ROOT / 'host-exchanges.jsonl').open('a') as log:
+            log.write(json.dumps(dict(request=request, response=result, open_findings=handoff['open_findings']))+'\\n')
+        if MODE == 'silent':
+            continue
+        target = path.parent / (key + '.json')
+        temporary = target.with_suffix('.tmp-response')
+        temporary.write_text(json.dumps(result))
+        if MODE == 'oversized-response':
+            temporary.write_text('x'*16385)
+        if MODE == 'duplicate-response':
+            temporary.write_text(json.dumps(result)[:-1] + ', "safe_point":true}')
+        if MODE == 'symlink-response':
+            target.symlink_to(temporary)
+            continue
+        temporary.replace(target)
+    time.sleep(0.01)
 '''
 
 
@@ -348,6 +419,192 @@ class CodexHostTests(unittest.TestCase):
             evidence_paths=['docs/report.md'], context_window_tokens=200000,
             compaction_handoff='docs/handoff.json', transport='app-server')
 
+    def compaction_host(self, mode='success'):
+        executable = fake_executable(self.root / 'context-host', COMPACTION_HOST
+            .replace('__ROOT__', repr(str(self.root))).replace('__MODE__', repr(mode)))
+        process = subprocess.Popen([executable], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        def close():
+            process.terminate()
+            process.communicate(timeout=3)
+        self.addCleanup(close)
+        return process
+
+    def launch_cycle(self, mode='success', native='success'):
+        self.compaction_host(mode)
+        return Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake(native),
+            evidence_paths=['docs/report.md'], context_window_tokens=200000,
+            compaction_handoff='docs/handoff.json', transport='app-server', compaction_host=True)
+
+    def assert_cycle_checkpoint(self, mode, attempts, native='success'):
+        result = self.launch_cycle(mode, native)
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        self.assertFalse(Monitor(self.controller).status()['admission'])
+        self.assertEqual(result['final_evidence'], [])
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('thread/compact/start'), attempts)
+        self.assertEqual(methods.count('turn/start'), 1)
+        self.assertEqual(result['host']['compaction_control']['action'], 'CHECKPOINT')
+        self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
+        self.assertFalse(process_alive(result['pid']))
+        return result
+
+    def test_automatic_cycle_compacts_revalidates_and_continues_same_claim(self):
+        before = (self.root / 'docs/handoff.json').read_bytes()
+        result = self.launch_cycle()
+        self.assertEqual(result['state'], 'COMPLETED', result)
+        control = result['host']['compaction_control']
+        self.assertEqual(control['action'], 'COMPLETED')
+        self.assertEqual(control['attempts'], 1)
+        self.assertEqual(control['continuations'], 1)
+        self.assertEqual(control['occupancy']['used_tokens'], 100000)
+        self.assertEqual(result['host']['native_compactions'], 1)
+        self.assertTrue(result['host']['semantic_revalidation'])
+        self.assertIsNone(result['host']['usage']['occupied_tokens'])
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('thread/start'), 1)
+        self.assertEqual(methods.count('turn/start'), 2)
+        self.assertEqual(methods.count('thread/compact/start'), 1)
+        self.assertLess(methods.index('thread/compact/start'), len(methods) - 1)
+        self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
+        self.assertEqual(self.controller.run(self.run_id)['accepted'], 0)
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM progress').fetchone()[0], 0)
+        final_handoff = json.loads((self.root / 'docs/handoff.json').read_text())
+        self.assertEqual(final_handoff['decisions'], json.loads(before)['decisions'])
+        self.assertIn('Boundary finding must survive compaction and continuation.', final_handoff['open_findings'])
+        self.assertIn('work turn 2', (self.root / 'docs/report.md').read_text())
+        self.assertEqual(len(result['final_evidence']), 1)
+        exchanges = [json.loads(line) for line in (self.root / 'host-exchanges.jsonl').read_text().splitlines()]
+        self.assertEqual([e['request']['phase'] for e in exchanges], ['boundary', 'revalidate', 'boundary'])
+        self.assertTrue(all(e['open_findings'] == final_handoff['open_findings'] for e in exchanges))
+        state = self.compactor.inspect('app-server:' + self.run_id)
+        self.assertEqual(state['attempts'], 1)
+        self.assertFalse(state['blocked'])
+
+    def test_automatic_cycle_rejects_missing_semantic_ack(self):
+        self.assert_cycle_checkpoint('unvalidated', 1)
+
+    def test_automatic_cycle_rejects_ineffective_compaction(self):
+        self.assert_cycle_checkpoint('ineffective', 1)
+
+    def test_automatic_cycle_rechecks_durable_handoff_hash(self):
+        self.assert_cycle_checkpoint('tampered', 1)
+
+    def test_automatic_cycle_rechecks_governing_evidence_hash(self):
+        source = self.root / 'docs/governing.md'
+        source.write_text('Exact governing clause.')
+        path = self.root / 'docs/handoff.json'
+        handoff = json.loads(path.read_text())
+        handoff['evidence_refs'] = self.controller.snapshot_evidence(['docs/governing.md'])
+        path.write_text(json.dumps(handoff))
+        self.assert_cycle_checkpoint('tampered-evidence', 1)
+
+    def test_automatic_cycle_requires_matching_post_compaction_ack(self):
+        self.assert_cycle_checkpoint('wrong-after', 1)
+
+    def test_automatic_cycle_rejects_foreign_run(self):
+        self.assert_cycle_checkpoint('wrong-run', 0)
+
+    def test_automatic_cycle_rejects_replayed_observation(self):
+        self.assert_cycle_checkpoint('replay', 0)
+
+    def test_automatic_cycle_rejects_changed_capacity(self):
+        self.assert_cycle_checkpoint('wrong-capacity', 0)
+
+    def test_automatic_cycle_requires_safe_boundary(self):
+        self.assert_cycle_checkpoint('unsafe', 0)
+
+    def test_automatic_cycle_bounds_host_response_size(self):
+        self.assert_cycle_checkpoint('oversized-response', 0)
+
+    def test_automatic_cycle_rejects_duplicate_host_response_keys(self):
+        self.assert_cycle_checkpoint('duplicate-response', 0)
+
+    def test_automatic_cycle_rejects_symlink_host_response(self):
+        self.assert_cycle_checkpoint('symlink-response', 0)
+
+    def test_automatic_cycle_finished_work_needs_no_extra_model_operation(self):
+        result = self.launch_cycle('finished')
+        self.assertEqual(result['state'], 'COMPLETED', result)
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('turn/start'), 1)
+        self.assertNotIn('thread/compact/start', methods)
+        self.assertEqual(result['host']['compaction_control']['attempts'], 0)
+
+    def test_automatic_cycle_option_rejects_exec_before_consuming_claim(self):
+        with self.assertRaisesRegex(ValueError, 'configured Codex host transport'):
+            Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake('success'),
+                context_window_tokens=200000, compaction_handoff='docs/handoff.json', compaction_host=True)
+        self.assertEqual(self.controller.db.execute('SELECT COUNT(*) FROM executions').fetchone()[0], 0)
+
+    def test_automatic_cycle_prioritizes_context_checkpoint(self):
+        self.assert_cycle_checkpoint('checkpoint', 0)
+
+    def test_automatic_cycle_does_not_invent_a_continuation_below_threshold(self):
+        self.assert_cycle_checkpoint('not-due', 0)
+
+    def test_automatic_cycle_native_failure_does_not_retry(self):
+        self.assert_cycle_checkpoint('success', 1, native='compact-rejected')
+
+    def test_automatic_cycle_failed_continuation_cannot_retry_or_reclaim_budget(self):
+        result = self.launch_cycle(native='continuation-rejected')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('thread/start'), 1)
+        self.assertEqual(methods.count('turn/start'), 2)
+        self.assertEqual(methods.count('thread/compact/start'), 1)
+        self.assertEqual(result['host']['compaction_control']['action'], 'CHECKPOINT')
+        self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
+        self.assertEqual(result['final_evidence'], [])
+
+    def test_successful_compaction_grants_only_one_continuation_permit(self):
+        client = self.started()
+        self.compact(client)
+        client.continue_after_compaction('Finish only the original synthetic assignment.')
+        with self.assertRaisesRegex(ValueError, 'new verified compaction'):
+            client.continue_after_compaction('Unauthorized extra continuation.')
+        with self.assertRaisesRegex(ValueError, 'one explicit model turn'):
+            client.start_turn('Unauthorized retry.')
+        self.assertEqual(sum(m.get('method') == 'turn/start' for m in self.requests()), 2)
+
+    def test_automatic_cycle_rejects_native_capacity_change_during_compaction(self):
+        self.assert_cycle_checkpoint('success', 1, native='compact-wrong-window')
+
+    def test_automatic_cycle_missing_host_observation_expires_and_stays_unknown(self):
+        client = self.started()
+        cycle = CompactionCycle(self.controller, client, self.root,
+            self.compactor.native_plan('lld-auditor', 'codex', 200000), 'docs/handoff.json',
+            lambda: False, lambda: None, timeout=0.03)
+        with self.assertRaisesRegex(ValueError, 'deadline exceeded'):
+            cycle.boundary()
+        self.assertIsNone(client.compaction_control['occupancy'])
+        self.assertEqual(client.compaction_control['action'], 'CHECKPOINT')
+        self.assertFalse(Monitor(self.controller).status()['admission'])
+        self.assertNotIn('thread/compact/start', [m.get('method') for m in self.requests()])
+
+    def test_automatic_cycle_keeps_unsupervised_native_compaction_blocked(self):
+        self.assert_cycle_checkpoint('success', 0, native='auto-compact')
+
+    def test_automatic_cycle_exhaustion_preserves_attempts_and_launch_budget(self):
+        result = self.launch_cycle('exhausted')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        methods = [m.get('method') for m in self.requests()]
+        self.assertEqual(methods.count('thread/compact/start'), 2)
+        self.assertEqual(methods.count('turn/start'), 3)
+        state = self.compactor.inspect('app-server:' + self.run_id)
+        self.assertEqual(state['attempts'], 2)
+        self.assertTrue(state['blocked'])
+        self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
+        self.assertEqual(result['final_evidence'], [])
+
+    def test_automatic_cycle_wait_keeps_parent_deadline_and_cooperative_stop(self):
+        self.controller.policy = replace(self.policy, run_seconds=1)
+        result = self.launch_cycle('silent')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        self.assertEqual(result['reason'], 'run_timeout')
+        self.assertEqual(result['host']['compaction_control']['action'], 'CHECKPOINT')
+        self.assertNotIn('thread/compact/start', [m.get('method') for m in self.requests()])
+        self.assertFalse(process_alive(result['pid']))
+
     def test_host_transport_dispatches_codex_to_the_app_server_bridge(self):
         result = Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake('success'),
             evidence_paths=['docs/report.md'], context_window_tokens=200000,
@@ -471,6 +728,23 @@ class CodexHostTests(unittest.TestCase):
         self.assertEqual(observed['host']['run_id'], self.run_id)
         self.assertEqual(Launcher(self.controller, ROOT).observation(self.run_id), observed)
 
+    def test_cli_automatic_compaction_cycle_with_separate_simulated_host_process(self):
+        self.fake('success')
+        self.compaction_host()
+        task = self.root / 'task.txt'
+        task.write_text('Perform only the assigned synthetic check.\n')
+        env = dict(os.environ, PATH=str(self.root) + os.pathsep + os.environ.get('PATH', ''))
+        result = subprocess.run([sys.executable, str(ROOT / 'scripts/guardian.py'), '--workspace', str(self.root),
+            'launch', '--transport', 'host', '--run', self.run_id, '--task', str(task),
+            '--evidence', 'docs/report.md', '--context-window-tokens', '200000',
+            '--compaction-handoff', 'docs/handoff.json', '--compaction-host'],
+            env=env, capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        observed = json.loads(result.stdout)
+        self.assertEqual(observed['state'], 'COMPLETED', observed)
+        self.assertEqual(observed['host']['compaction_control']['continuations'], 1)
+        self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
+
     def test_bridge_uses_the_parent_ledger_instead_of_opening_a_new_one(self):
         database = self.root / 'alternate.sqlite'
         destination = sqlite3.connect(database)
@@ -490,7 +764,7 @@ class CodexHostTests(unittest.TestCase):
         finally:
             parent.close()
 
-    def test_bridge_failure_drives_automatic_preservation_after_stopping_writers(self):
+    def configure_preservation(self):
         # File preservation uses the real writer; this fixture grants no Git authority.
         subprocess.run(['git', 'init', '--initial-branch=main', str(self.root)], check=True, capture_output=True)
         policy = json.loads((ROOT / 'examples/guardian/monitor-policy.json').read_text())
@@ -508,11 +782,27 @@ class CodexHostTests(unittest.TestCase):
         self.compactor.checkpoints.save_work(dict(v=1, task='Synthetic review', phase='Review incomplete',
             unfinished='Recorded finding still requires independent review.', next_action='Re-read the saved finding.',
             validation='NOT RUN: independent verification.', owned_paths=['docs/handoff.json']))
+
+    def test_bridge_failure_drives_automatic_preservation_after_stopping_writers(self):
+        self.configure_preservation()
         result = self.launch('auto-compact')
         self.assertEqual(result['state'], 'INTERRUPTED', result)
         self.assertEqual(result['checkpoint']['phase'], 'FILES_SAVED', result)
         self.assertIn('Re-read the saved finding.', (self.root / 'CLAUDE.md').read_text())
         self.assertIn('INTERRUPTED', (self.root / 'docs/operations/guardian/RESUME.md').read_text())
+        self.assertFalse(process_alive(result['pid']))
+
+    def test_automatic_cycle_failure_preserves_checkpoint_and_boundary_findings(self):
+        self.configure_preservation()
+        result = self.launch_cycle('unvalidated')
+        self.assertEqual(result['state'], 'INTERRUPTED', result)
+        self.assertEqual(result['checkpoint']['phase'], 'FILES_SAVED', result)
+        self.assertIn('Re-read the saved finding.', (self.root / 'CLAUDE.md').read_text())
+        self.assertIn('INTERRUPTED', (self.root / 'docs/operations/guardian/RESUME.md').read_text())
+        handoff = json.loads((self.root / 'docs/handoff.json').read_text())
+        self.assertIn('Boundary finding must survive compaction and continuation.', handoff['open_findings'])
+        self.assertEqual(result['host']['compaction_control']['attempts'], 1)
+        self.assertEqual(result['final_evidence'], [])
         self.assertFalse(process_alive(result['pid']))
 
     def test_preflight_reads_auth_and_quota_without_threads_or_private_details(self):

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from guardian import Controller, compat
 from guardian.checkpoint import Checkpoints
 from guardian.codex_host import CodexAppServer
+from guardian.codex_compaction import CompactionCycle
 from guardian.controller import encoded, require
 from guardian.monitor import Monitor
 from guardian.routing import RuntimeRouter
@@ -26,7 +27,7 @@ def main():
         # Cooperative, provider-neutral interruption: the launcher writes this file
         # inside the run's own execution directory instead of sending a signal.
         return stop_file is not None and compat.stop_requested(stop_file)
-    controller = client = None
+    controller = client = cycle = None
     last = None
     def publish():
         nonlocal last
@@ -59,27 +60,39 @@ def main():
         Monitor(controller).admit('codex')
         client = CodexAppServer(run_id, [args.executable, 'app-server', '--stdio'], root, own_process_group=False).connect()
         client.start_thread(settings['instructions'], settings['requested'], payload['compaction'])
+        if settings.get('compaction_host'):
+            require(payload['compaction']['mode'] == 'NATIVE_REQUESTED' and not recovery,
+                    'Automatic host compaction requires configured compaction without recovery')
+            cycle = CompactionCycle(controller, client, stop_file.parent, payload['compaction'],
+                payload['compaction']['preserved_handoff']['handoff_ref']['path'], stop, publish)
         publish()
         require(not stop(), 'Host interrupted before model execution')
         Monitor(controller).admit('codex')
         client.start_turn(encoded(payload))
         publish()
-        while client.turn_status == 'inProgress':
-            if stop():
-                client.timeout = 0.25
-                client.interrupt()
+        while True:
+            while client.turn_status == 'inProgress':
+                if stop():
+                    client.timeout = 0.25
+                    client.interrupt()
+                    publish()
+                    return 1
+                client.poll()
                 publish()
-                return 1
-            client.poll()
+                capacity = client.usage and client.usage['model_context_window']
+                requested_capacity = payload['compaction'].get('context_window_tokens')
+                require(capacity is None or requested_capacity is None or capacity == requested_capacity,
+                        'Reported native context capacity differs from the configured threshold basis')
             publish()
-            capacity = client.usage and client.usage['model_context_window']
-            requested_capacity = payload['compaction'].get('context_window_tokens')
-            require(capacity is None or requested_capacity is None or capacity == requested_capacity,
-                    'Reported native context capacity differs from the configured threshold basis')
+            require(client.turn_status == 'completed', 'Native turn failed or was interrupted')
+            if not cycle or not cycle.boundary():
+                break
+            cycle.continue_work()
         publish()
         require(client.turn_status == 'completed', 'Native turn failed or was interrupted')
         # Automatic native compaction has no trusted semantic reread acknowledgment here.
-        require(not client.compactions, 'Native compaction requires host revalidation before continuation')
+        require(not client.compactions or cycle and client.semantic_revalidation,
+                'Native compaction requires host revalidation before continuation')
         usage = None
         if client.usage:
             sample = client.usage['last']
@@ -88,6 +101,8 @@ def main():
         print(encoded({'type': 'turn.completed', 'usage': usage}), flush=True)
         return 0
     except (ValueError, OSError, TimeoutError, KeyError, TypeError, sqlite3.Error, RecursionError) as error:
+        if cycle and client.compaction_control['action'] != 'CHECKPOINT':
+            cycle.checkpoint(error)
         print(encoded({'type': 'guardian.checkpoint', 'reason': type(error).__name__, 'detail': str(error)[:512]}), flush=True)
         return 1
     finally:

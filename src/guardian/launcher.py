@@ -137,7 +137,7 @@ class Launcher:
             return self.controller.ingest(event, 'runner', fresh=True)
 
     def execute(self, run_id, task, executable=None, evidence_paths=None, context_window_tokens=None, compaction_handoff=None,
-                transport='exec', write_scopes=None):
+                transport='exec', write_scopes=None, compaction_host=False):
         require(transport in {'exec', *HOST_TRANSPORTS}, 'Unknown launcher transport')
         write_scopes = validate_write_scopes(write_scopes)
         monitor = Monitor(self.controller)
@@ -157,6 +157,10 @@ class Launcher:
         compaction = (dict(role=plan['role'], provider=provider, mode='DISABLED', native_args=[], confirmed=None,
                           policy_fingerprint=compaction_fingerprint(compactor.policy())) if recovery else
                       compactor.native_plan(plan['role'], plan['requested']['provider'], context_window_tokens))
+        require(type(compaction_host) is bool, 'Invalid compaction host option')
+        require(not compaction_host or hosted and provider == 'codex' and
+                compaction['mode'] == 'NATIVE_REQUESTED' and not recovery,
+                'Compaction host requires configured Codex host transport without context recovery')
         if compaction['mode'] == 'NATIVE_REQUESTED':
             require(compaction_handoff is not None, 'Persist a compaction handoff before launching with role compaction enabled')
             compaction['preserved_handoff'] = compactor.handoff(compaction_handoff, plan['role'], run_id)
@@ -229,6 +233,8 @@ class Launcher:
                 prompt_data['host_settings'] = dict(provider=provider, requested=plan['requested'], workspace=str(self.controller.workspace),
                     database=next(row['file'] for row in self.db.execute('PRAGMA database_list') if row['name'] == 'main'),
                     stop_file=str(directory / compat.STOP_REQUEST), instructions=instructions)
+                if compaction_host:
+                    prompt_data['host_settings']['compaction_host'] = True
                 if provider == 'claude':
                     # The bridge prepends its own executable; the final instructions replace the
                     # exec prompt so recovery guidance reaches the model through the same channel.

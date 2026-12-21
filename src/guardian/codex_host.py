@@ -68,6 +68,8 @@ class CodexAppServer:
         self.semantic_probe_requested = False
         self.item_types = set()
         self.agent_messages = {}
+        self.continuation_permit = False
+        self.compaction_control = None
 
     def connect(self):
         require(self.process is None and not self.closed, 'App Server cannot be restarted on the same client')
@@ -184,6 +186,7 @@ class CodexAppServer:
                 if method == 'item/started':
                     if key not in self.started_compactions:
                         self.semantic_revalidation = False
+                        self.continuation_permit = False
                     self.started_compactions.add(key)
                 elif key in self.started_compactions:
                     self.compactions.add(key)
@@ -236,15 +239,27 @@ class CodexAppServer:
         require(isinstance(task, str) and 0 < len(task.encode()) < MAX_LINE - 1024, 'Invalid native task')
         self.turn_requested = True  # A failed request cannot be retried implicitly.
         self.new_turn = True
+        prior_completed = set(self.completed_turns)
         result = self._request('turn/start', {'threadId': self.thread_id, 'input': [{'type': 'text', 'text': task}]})
         require(isinstance(result.get('turn'), dict), 'Invalid native turn response')
         native_id = identifier(result['turn'].get('id'))
+        require(native_id not in prior_completed, 'Native work turn reused a terminal identifier')
         require(self.new_turn or self.turn_id == native_id, 'Turn response differs from observed native turn')
         self.turn_id = native_id
         self.new_turn = False
         if self.turn_status is None:
             self.turn_status = 'inProgress'
         return native_id
+
+    def continue_after_compaction(self, task):
+        """Consume one successful supervised compaction; never create another run."""
+        require(self.continuation_permit and self.semantic_revalidation and
+                self.turn_status == 'completed' and not self.diagnostic_fork,
+                'Continuation requires a new verified compaction')
+        self.continuation_permit = False
+        self.turn_requested = False
+        self.turn_status = None
+        return self.start_turn(task)
 
     def fork_for_compaction_test(self, source_thread, source_turn, model, effort):
         """Create one read-only diagnostic branch; it can never start a work turn."""
@@ -332,6 +347,7 @@ class CodexAppServer:
     def compact(self, compactor, session, role, run_id, sequence, used_tokens, capacity, handoff,
                 safe_point, measure_after, revalidate):
         """Explicit trusted-host operation; callbacks supply actual context and semantic checks."""
+        self.continuation_permit = False
         require(not self.diagnostic_fork, 'Diagnostic forks cannot enter the production continuation policy')
         require(run_id == self.run_id and Path(compactor.controller.workspace) == Path(self.cwd).resolve(), 'Compaction must preserve the bound run and workspace')
         require(self.turn_status in {'completed', 'interrupted'}, 'Compaction requires an idle native turn')
@@ -350,9 +366,12 @@ class CodexAppServer:
             while (len(self.compactions) == count or self.turn_status == 'inProgress') and time.monotonic() < deadline:
                 self.poll(min(0.1, max(0, deadline - time.monotonic())))
             require(len(self.compactions) == count + 1 and self.turn_status == 'completed', 'Native compaction was not confirmed')
+            require(not self.usage or self.usage['model_context_window'] is None or
+                    self.usage['model_context_window'] == capacity, 'Native capacity changed during compaction')
             confirmed = compactor.confirm(session, result['pending']['request_id'], sequence + 1,
                                            measure_after(), revalidate())
             self.semantic_revalidation = confirmed['action'] == 'CONTINUE'
+            self.continuation_permit = self.semantic_revalidation
             return confirmed
         except Exception:
             # A native rejection/disconnect cannot create another attempt or claim recovery.
@@ -363,9 +382,12 @@ class CodexAppServer:
             raise
 
     def summary(self):
-        return dict(run_id=self.run_id, thread_id=self.thread_id, turn_id=self.turn_id, turn_status=self.turn_status,
+        summary = dict(run_id=self.run_id, thread_id=self.thread_id, turn_id=self.turn_id, turn_status=self.turn_status,
                     confirmed=self.confirmed, usage=self.usage, native_compactions=len(self.compactions),
                     semantic_revalidation=self.semantic_revalidation)
+        if self.compaction_control is not None:
+            summary['compaction_control'] = self.compaction_control
+        return summary
 
     def close(self):
         if self.closed:
