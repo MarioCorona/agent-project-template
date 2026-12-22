@@ -91,11 +91,11 @@ class InitializationTests(unittest.TestCase):
         self.configure()
         self.cli('apply')
         subprocess.run(['git', 'init', str(self.target)], check=True, capture_output=True)
-        generated = [str(p.relative_to(self.target)) for p in self.target.rglob('*')
+        generated = [p.relative_to(self.target).as_posix() for p in self.target.rglob('*')
                      if p.is_file() and '.git' not in p.relative_to(self.target).parts and p.name != '.gitignore']
-        result = subprocess.run(['git', 'check-ignore', '--', *generated], cwd=self.target,
-                                capture_output=True, text=True, check=True)
-        self.assertEqual(set(result.stdout.splitlines()), set(generated))
+        result = subprocess.run(['git', 'check-ignore', '-z', '--stdin'], cwd=self.target,
+                                input='\0'.join(generated) + '\0', capture_output=True, text=True, check=True)
+        self.assertEqual(set(result.stdout.rstrip('\0').split('\0')), set(generated))
         for name in ('src/app.py', 'test/test_app.py', 'docs/design/lld/LLD-01-app.md',
                      'docs/agents/custom.md', '.codex/agents/custom.toml', 'LICENSE', '.gitignore'):
             result = subprocess.run(['git', 'check-ignore', '--', name], cwd=self.target, capture_output=True)

@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from scripts.initialize_project import missing_answers, read_configuration
-from scripts.toolkit_distribution import ROOT, collect
+from scripts.toolkit_distribution import ROOT, VERSION, collect
 from fakes import requires_symlinks
 
 
@@ -777,11 +777,11 @@ class ToolkitInstallationTests(unittest.TestCase):
     def test_release_identity_retains_exact_content_pin(self):
         installed = self.install()
         version = json.loads(self.tool('--version').stdout)
-        self.assertEqual(version['version'], '1.0.0')
+        self.assertEqual(version['version'], VERSION)
         self.assertEqual(version['compatibility_version'], 1)
         self.assertEqual(version['content_sha256'], installed['content_sha256'])
         self.initialize()
-        self.assertEqual(json.loads((self.project / '.agents-monitor.json').read_text())['toolkit']['version'], '1.0.0')
+        self.assertEqual(json.loads((self.project / '.agents-monitor.json').read_text())['toolkit']['version'], VERSION)
 
     def test_diagnostics_observe_without_creating_ledger_or_changing_project(self):
         self.install()

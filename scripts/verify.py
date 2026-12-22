@@ -44,6 +44,9 @@ def main():
     config = policy(ROOT)[0] if (ROOT / '.gitea/public-export.json').is_file() else dict(
         exclude_paths=['.gitea', '.agent-runtime'], replacements=[], forbidden_markers=[])
     tracked = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, check=True).stdout.split(b'\0')
+    if not config['replacements'] and not any(excluded(name, config) for name in tracked if name):
+        print('PASS: tracked checkout is already public; its identical filtered tree needs no duplicate test run')
+        return 0
     with tempfile.TemporaryDirectory(prefix='agents-monitor-filtered-check-') as temporary:
         target = Path(temporary)
         for name in tracked:

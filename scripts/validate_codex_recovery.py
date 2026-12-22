@@ -158,15 +158,25 @@ def prepare(target, seconds=60):
                 time.sleep(0.01)
             require(ready.exists() and child.poll() is None, 'Deterministic source did not reach its interruption boundary')
             source_pid = json.loads(ready.read_text())['pid']
-            compat.interrupt_process(child)
+            if compat.WINDOWS:
+                # CI/service hosts may have no attached console for Ctrl+Break.
+                # Request the same owned-run interruption cooperatively instead.
+                execution = runtime / 'executions' / hashlib.sha256(assignment['run_id'].encode()).hexdigest()
+                compat.request_stop(execution, 'operator_interrupt', launcher=True)
+            else:
+                compat.interrupt_process(child)
             stdout, stderr = child.communicate(timeout=5)
-            require(child.returncode == 1, 'Source runner did not report interruption: ' + stderr[:256])
+            require(child.returncode == 1, 'Source runner did not report interruption: ' + stderr[:16384])
             interruption = json.loads(stdout)
             require(interruption['state'] == 'INTERRUPTED' and interruption['reason'] == 'operator_interrupt', 'Unexpected source terminal state')
             require(not compat.process_exists(source_pid), 'Owned deterministic source is still running')
         finally:
             if child.poll() is None:
-                compat.interrupt_process(child)
+                if compat.WINDOWS:
+                    execution = runtime / 'executions' / hashlib.sha256(assignment['run_id'].encode()).hexdigest()
+                    compat.request_stop(execution, 'operator_interrupt', launcher=True)
+                else:
+                    compat.interrupt_process(child)
                 try:
                     child.communicate(timeout=3)
                 except subprocess.TimeoutExpired:
@@ -174,6 +184,12 @@ def prepare(target, seconds=60):
                         compat.kill_tree(json.loads(ready.read_text())['pid'])
                     child.kill()
                     child.communicate(timeout=2)
+            # An unexpected runner failure must not orphan a deterministic child
+            # holding prompt.json open on Windows. The ready PID is owned here.
+            if ready.exists():
+                source_pid = json.loads(ready.read_text())['pid']
+                if compat.process_exists(source_pid):
+                    compat.kill_tree(source_pid)
         monitor = Monitor(c)
         monitor.configure(dict(v=1, registry=str(runtime / 'quota.sqlite'), account_scope='isolated-recovery-account',
             provider='external', policy=json.loads((ROOT / 'examples/guardian/monitor-policy.json').read_text()),

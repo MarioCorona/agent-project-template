@@ -22,7 +22,7 @@ def validate(root=ROOT):
                    'THE SOFTWARE IS PROVIDED "AS IS"'):
         if clause not in license_text:
             raise ValueError('Root LICENSE lacks the expected MIT notice')
-    files = [root / name for name in ('README.md', 'AGENTS.md', 'CLAUDE.md', '.gitignore', '.github/README.md', '.gitea/README.md',
+    files = [root / name for name in ('README.md', 'AGENTS.md', 'CLAUDE.md', '.gitignore', '.gitattributes', '.github/README.md', '.gitea/README.md',
                                     '.gitea/installation.md', '.gitea/distribution.json', '.gitea/public-export.json')
              if (root / name).is_file()]
     for directory in DIRECTORIES:

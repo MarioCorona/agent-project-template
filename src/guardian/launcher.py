@@ -281,6 +281,9 @@ class Launcher:
             interval = min(30, self.controller.policy.liveness_seconds / 3,
                            self.controller.policy.run_seconds / 3, self.controller.policy.progress_seconds / 3)
             while reader.open or process.poll() is None:
+                if compat.stop_requested(directory / compat.LAUNCH_STOP_REQUEST):
+                    observation['reason'] = 'operator_interrupt'
+                    break
                 run = self.controller.run(run_id)
                 now = self.controller.clock()
                 if compactor.blocked(run_id=run_id):

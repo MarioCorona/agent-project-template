@@ -19,6 +19,7 @@ import time
 
 WINDOWS = os.name == 'nt'
 STOP_REQUEST = 'interrupt.request'
+LAUNCH_STOP_REQUEST = 'launcher-interrupt.request'
 STILL_ACTIVE = 259
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 ERROR_ACCESS_DENIED = 5
@@ -213,9 +214,9 @@ def install_console_interrupt():
         signal.signal(signal.SIGBREAK, raise_interrupt)
 
 
-def request_stop(directory, reason):
+def request_stop(directory, reason, launcher=False):
     """Write the cooperative stop request a host bridge polls (replaces SIGUSR1)."""
-    path = Path(directory) / STOP_REQUEST
+    path = Path(directory) / (LAUNCH_STOP_REQUEST if launcher else STOP_REQUEST)
     temporary = path.with_suffix('.tmp')
     temporary.write_text(str(reason)[:256], encoding='utf-8')
     os.replace(temporary, path)

@@ -18,10 +18,6 @@ def writer_lock(path):
     """Kernel-owned locks release on process exit; lock files must not be deleted."""
     with path.open('a+b') as stream:
         stream.seek(0)
-        if stream.read(1) == b'':
-            stream.write(b'0')
-            stream.flush()
-        stream.seek(0)
         try:
             if os.name == 'nt':
                 import msvcrt
@@ -32,6 +28,11 @@ def writer_lock(path):
         except OSError as error:
             raise ValueError('Another toolkit writer holds the lock: ' + str(path)) from error
         try:
+            # Windows byte locks also prohibit reads by another handle. Acquire
+            # the lock before initializing its byte; locking beyond EOF is valid.
+            if os.fstat(stream.fileno()).st_size == 0:
+                stream.write(b'0')
+                stream.flush()
             yield
         finally:
             if os.name == 'nt':

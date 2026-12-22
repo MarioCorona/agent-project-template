@@ -11,10 +11,10 @@ The public repository is on [GitHub](https://github.com/MarioCorona/agent-projec
 
 ## Install, Initialize and Start
 
-Install version 1.0.0 on Linux/macOS:
+Install version 1.0.1 on Linux/macOS:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.0.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.0.1","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 See [installation](docs/installation.md#install-with-one-command) for Windows CMD, PowerShell, custom locations and development versions. From an existing download, run `python3 scripts/install.py`.
@@ -71,7 +71,7 @@ Updates preserve configuration, detect conflicts and retain recoverable displace
 python3 scripts/verify.py --filtered
 ```
 
-The gate runs the full offline test suite, generated-document checks, adapter validation and license checks on the source and a temporary filtered public tree. GitHub CI covers Windows/Linux and Python 3.11, 3.13 and 3.14; the private workflow also verifies its filtered tree. Running workflows requires an available runner. Release publication additionally checks every exact exported branch tip before pushing.
+The gate runs the full offline test suite, generated-document checks, adapter validation and license checks on the source and, when filtering changes it, a temporary public tree. Public checkouts need no duplicate run. GitHub CI covers Windows/Linux and Python 3.11, 3.13 and 3.14; the private workflow also verifies its filtered tree. Running workflows requires an available runner. Release publication additionally checks every exact exported branch tip before pushing.
 
 ## License
 

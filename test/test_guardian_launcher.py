@@ -64,6 +64,16 @@ class LauncherTests(unittest.TestCase):
         path.write_text(content)
         return path
 
+    def test_cooperative_operator_stop_closes_owned_exec_process(self):
+        import hashlib
+        self.reserve()
+        request = '.agent-runtime/guardian/executions/' + hashlib.sha256(self.run_id.encode()).hexdigest() + '/launcher-interrupt.request'
+        result = self.execute('from pathlib import Path\nPath(' + repr(request) + ').write_text("explicit operator stop")\nwhile True: time.sleep(0.1)\n')
+        self.assertEqual(result['state'], 'INTERRUPTED')
+        self.assertEqual(result['reason'], 'operator_interrupt')
+        self.assertEqual(self.controller.run(self.run_id)['state'], 'INTERRUPTED')
+        self.assertFalse(process_alive(result['pid']))
+
     def test_final_artifact_is_confirmed_and_accepted_only_by_explicit_verification(self):
         self.reserve()
         result = self.execute('data=json.load(sys.stdin)\nassert data["final_evidence_paths"]==["docs/report.md"]\nopen("docs/report.md","w").write("Verified synthetic report")\nprint(json.dumps({"type":"turn.completed"}))\n', ['docs/report.md'])

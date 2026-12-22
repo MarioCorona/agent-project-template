@@ -438,7 +438,7 @@ class CodexHostTests(unittest.TestCase):
     def compaction_host(self, mode='success'):
         executable = fake_executable(self.root / 'context-host', COMPACTION_HOST
             .replace('__ROOT__', repr(str(self.root))).replace('__MODE__', repr(mode)))
-        process = subprocess.Popen([executable], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        process = subprocess.Popen([sys.executable, executable], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         def close():
             process.terminate()
             process.communicate(timeout=3)
