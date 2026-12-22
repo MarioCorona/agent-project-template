@@ -9,6 +9,8 @@ How to run design-first, delegated work in a project that was initialized from t
 
 Status of the mechanisms used here: the `exec` transport is verified live on Windows with Claude Code ([record](claude-exec-live-validation.md)); the `host` transport has fake coverage and interrupted live attempts on Windows and [Linux](claude-host-live-validation.md). Nothing in this guide accepts work or approves designs automatically.
 
+For an incremental feature, first use [feature intake](feature-workflow.md) and [implementation-plan tracking](feature-plans.md) to preserve scope, task dependencies, review decisions and verification artifacts. These records supplement the governing requirements/HLD/LLDs and the guardian ledger; they neither replace specialist role ownership nor launch or accept a guardian assignment. Record actual approvals and evidence at each layer, and obtain explicit user acceptance of the verified feature delivery.
+
 ## 1. Two Sessions, Two Roles
 
 | Session | Where | Role |

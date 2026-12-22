@@ -278,7 +278,7 @@ def feature(root, identifier=None, answers_file=None, interactive=False, dry_run
             interrupted = True
     save()
     pending = questions(answers)
-    return dict(status='needs_answers' if pending or interrupted else 'planned' if dry_run else 'draft',
+    result = dict(status='needs_answers' if pending or interrupted else 'planned' if dry_run else 'draft',
                 target=str(root), feature_id=identifier, document=relative, answers=answers,
                 inventory=record['inventory'], questions=pending, interrupted=interrupted, dry_run=dry_run,
                 saved=not dry_run, model_calls=0, checks_run=0, monitor_started=False, project_pin='unchanged',
@@ -286,3 +286,11 @@ def feature(root, identifier=None, answers_file=None, interactive=False, dry_run
                              'Review source and governing designs, confirm scope and verification, then follow existing approval policy.'),
                 resume='agents-monitor feature . --id ' + identifier,
                 start='agents-monitor start codex --target . (or start claude); reads the active feature without changing its project pin')
+    if record.get('implementation') is not None:
+        try:
+            from .feature_plan_context import assess
+        except ImportError:
+            from feature_plan_context import assess
+        result['progress'] = assess(root, record)
+        result['next_action'] = result['progress']['next_action']
+    return result

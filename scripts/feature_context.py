@@ -74,11 +74,19 @@ def parse_record(text, identifier):
     if not match:
         raise ValueError('Invalid feature managed block')
     record = load_json(match[1])
-    if (not isinstance(record, dict) or set(record) != {'schema_version', 'id', 'answers', 'inventory'} or
-            type(record.get('schema_version')) is not int or record['schema_version'] != 1 or
+    schema = record.get('schema_version') if isinstance(record, dict) else None
+    fields = {'schema_version', 'id', 'answers', 'inventory'} | ({'implementation'} if schema == 2 else set())
+    if (not isinstance(record, dict) or set(record) != fields or
+            type(schema) is not int or schema not in {1, 2} or
             record.get('id') != feature_id(identifier) or not isinstance(record.get('inventory'), dict)):
         raise ValueError('Unsupported feature plan schema or mismatched ID')
     validate_answers(record['answers'])
+    if schema == 2:
+        try:
+            from .feature_plan_context import validate_work
+        except ImportError:
+            from feature_plan_context import validate_work
+        validate_work(record['implementation'])
     return record
 
 

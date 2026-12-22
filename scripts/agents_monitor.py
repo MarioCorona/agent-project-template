@@ -180,6 +180,15 @@ def main():
     mode = command.add_mutually_exclusive_group()
     mode.add_argument('--interactive', action='store_true', help='Ask feature questions even when stdin is redirected')
     mode.add_argument('--non-interactive', action='store_true', help='Return missing feature questions as JSON without prompting')
+    action = command.add_mutually_exclusive_group()
+    action.add_argument('--plan', type=Path, help='Save an implementation task/check plan as JSON; no execution')
+    action.add_argument('--status', action='store_true', help='Inspect active plan progress and evidence without writes')
+    action.add_argument('--record-approval', type=Path, help='Record explicit review attestations with artifact references as JSON')
+    action.add_argument('--record-check', type=Path, help='Record an observed check result and evidence as JSON; never executes commands')
+    action.add_argument('--task', help='Record a task transition; requires --state and --note')
+    command.add_argument('--state', choices=('pending', 'in_progress', 'blocked', 'done'))
+    command.add_argument('--note', help='Reason for a transition or explicit plan revision')
+    command.add_argument('--revise', action='store_true', help='Explicitly reset reviews/progress for a changed plan or policy; requires --plan and --note')
     command = sub.add_parser('update', help='Migrate an initialized project while preserving preferences and local edits')
     command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
     command.add_argument('--dry-run', action='store_true', help='Preview migration and conflicts without project writes')
@@ -268,10 +277,21 @@ def main():
             from project_update import update
             result = update(consuming_root(args.target), dry_run=args.dry_run, from_snapshot=args.from_snapshot, keep=args.keep)
         elif args.command == 'feature':
-            from project_features import feature
-            result = feature(consuming_root(args.target), args.feature_id, args.answers,
-                             args.interactive or sys.stdin.isatty() and not args.non_interactive,
-                             args.dry_run, args.refresh)
+            tracking = args.plan is not None or args.status or args.record_approval is not None or args.record_check is not None or args.task is not None
+            require(not args.revise or args.plan is not None, '--revise requires --plan FILE')
+            require(args.state is None or args.task is not None, '--state requires --task ID')
+            require(args.note is None or args.task is not None or args.plan is not None, '--note requires --task or --plan')
+            require(args.task is None or args.state is not None and args.note is not None, '--task requires --state and --note')
+            if tracking:
+                require(args.answers is None and not args.refresh and not args.interactive, 'Record plan progress separately from intake answers, refresh or interactive questions')
+                from feature_plans import operate
+                result = operate(consuming_root(args.target), args.feature_id, args.plan, args.status,
+                                 args.record_approval, args.record_check, args.task, args.state, args.note, args.revise, args.dry_run)
+            else:
+                from project_features import feature
+                result = feature(consuming_root(args.target), args.feature_id, args.answers,
+                                 args.interactive or sys.stdin.isatty() and not args.non_interactive,
+                                 args.dry_run, args.refresh)
         elif args.command == 'init':
             result = initialize(args.target, args.answers,
                                 args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run,

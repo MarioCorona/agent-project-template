@@ -732,6 +732,45 @@ class ToolkitInstallationTests(unittest.TestCase):
         result = self.tool('start', 'codex', '--target', self.project, expected=1)
         self.assertIn('Confirm the feature chat_language', result.stderr)
 
+    def prepare_implementation_plan(self):
+        self.prepare_feature()
+        (self.project / 'feature.py').write_text('Existing feature source.\n', encoding='utf-8')
+        plan = dict(summary='Implement a bounded feature.', affected_paths=['feature.py'], design_refs=[],
+            checks=[dict(id='verify-feature', description='Verify the observable feature.', command=None, cwd='.')],
+            tasks=[dict(id='implement-feature', title='Implement and verify the feature.', depends_on=[], paths=['feature.py'],
+                        acceptance_criteria=['The owner sees the requested result.'], check_ids=['verify-feature'])])
+        self.answer_file.write_text(json.dumps(plan), encoding='utf-8')
+        return json.loads(self.tool('feature', self.project, '--plan', self.answer_file).stdout)
+
+    def test_installed_plan_start_resumes_pending_review_in_both_simulated_clients(self):
+        self.install()
+        self.project.mkdir()
+        self.prepare_implementation_plan()
+        self.source.rename(self.base / 'download removed')
+        before = self.snapshot()
+        for provider in ('codex', 'claude'):
+            self.fake_provider(provider)
+            opened = json.loads(self.tool('start', provider, '--target', self.project).stdout)
+            self.assertEqual(len(opened['argv']), 1)
+            self.assertIn('Observed phase: needs_approval', opened['argv'][0])
+            self.assertIn('not independently authenticated', opened['argv'][0])
+            self.assertNotIn('Observed phase: accepted', opened['argv'][0])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_portable_implementation_plan_survives_move_without_shared_installation(self):
+        self.install()
+        self.initialize()
+        self.prepare_implementation_plan()
+        original_pin = (self.project / '.agents-monitor.json').read_bytes()
+        self.fake_provider('codex')
+        moved = self.base / 'moved tracked project'
+        self.project.rename(moved)
+        Path(self.installed['prefix']).rename(self.base / 'installation removed')
+        result = self.run_command([sys.executable, moved / 'scripts/start_agent.py', 'codex', '--dry-run'])
+        opened = json.loads(result.stdout)
+        self.assertIn('Observed phase: needs_approval', opened['command'][1])
+        self.assertEqual((moved / '.agents-monitor.json').read_bytes(), original_pin)
+
     def test_start_offers_supervision_after_context_initialization_without_starting_services(self):
         self.install()
         self.initialize()

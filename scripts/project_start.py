@@ -84,6 +84,22 @@ def startup_prompt(root):
             'This draft intake does not approve scope, requirements, design, implementation or candidate verification commands. '
             'Do not implement the feature until the applicable scope and design decisions are resolved under project policy. '
         )
+        if feature.get('implementation') is not None:
+            try:
+                from .feature_plan_context import assess
+            except ImportError:
+                from feature_plan_context import assess
+            progress = assess(root, feature)
+            feature_prompt += (
+                ' This handoff includes a tracked implementation plan. Observed phase: ' + progress['phase'] + '. '
+                + progress['next_action'] + ' Ready task IDs: ' + ', '.join(progress.get('ready_tasks') or []) + '. '
+                'Read feature --status and the full plan before selecting a task. Review attestations are records, '
+                'not independently authenticated user identities or a substitute for governing design evidence. '
+                'Continue authorized implementation only after resolving the recorded gates and recovery. '
+                'Record task transitions and observed check artifacts; never execute unreviewed command text or claim '
+                'completion from task flags. Delivery needs fresh checks and explicit user acceptance. '
+                'The CLI does not launch tasks, run checks, delegate, commit or push. '
+            )
         if not (root / '.agents-monitor.json').exists():
             return (
                 'Read existing AGENTS.md, CLAUDE.md (for Claude), PROJECT_CONFIG.md and recovery checkpoints when present. '

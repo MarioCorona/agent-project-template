@@ -16,11 +16,19 @@ SPDX-License-Identifier: MIT
 
 The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
 
-Stable commands select `release/v1.2.1`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+Stable commands select `release/v1.3.0`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
 
 Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
 
 Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare the filtered export and run `--prepared PATH --validate` before `--publish`. Validation checks every exact exported branch tip. Missing, failed or stale validation blocks publication. See [publication](repository-mirroring.md).
+
+## 1.3.0
+
+- Add feature implementation plans with explicit task dependencies, affected paths, observable criteria and declared checks.
+- Record independent scope/requirements/design/implementation reviews, observed check artifacts and separate user delivery acceptance without running imported commands or models.
+- Bind reviews to the plan, feature inputs and governing revisions; detect stale scoped source or evidence, require explicit plan revision and preserve history/recovery originals.
+- Track blockers, dependency reopening and verification; resume the next authorized step from installed and portable Codex/Claude starters without changing project preferences or pins.
+- Preserve legacy intake schema 1 until explicit plan creation upgrades that feature document to schema 2. Installer compatibility generation remains 1.
 
 ## 1.2.1
 

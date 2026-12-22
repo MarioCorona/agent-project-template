@@ -1,0 +1,23 @@
+{
+  "summary": "Implement an authorized export boundary and its tests.",
+  "affected_paths": ["src/export.py", "test/test_export.py"],
+  "design_refs": [],
+  "checks": [
+    {
+      "id": "check-export",
+      "description": "Verify owner isolation and export contents.",
+      "command": "python -m unittest discover -s test -p test_export.py -v",
+      "cwd": "."
+    }
+  ],
+  "tasks": [
+    {
+      "id": "export-api",
+      "title": "Implement and test the export boundary.",
+      "depends_on": [],
+      "paths": ["src/export.py", "test/test_export.py"],
+      "acceptance_criteria": ["Only records visible to the requesting owner are exported."],
+      "check_ids": ["check-export"]
+    }
+  ]
+}

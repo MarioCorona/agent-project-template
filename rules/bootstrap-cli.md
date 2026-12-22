@@ -13,6 +13,8 @@ The installed front end also records generated-file baselines for `agents-monito
 
 For a new feature in an existing codebase, use `agents-monitor feature .` instead of reinitializing it. The separate [feature intake](../docs/feature-workflow.md) records a bounded static survey, partial answers and a draft handoff without replacing existing instructions, source, preferences or pins. It also works without toolkit initialization. Model-driven source review, requirements amendments and design approvals remain subsequent steps under existing project authority.
 
+After intake, `feature --plan FILE` records a scoped task/check decomposition; `feature --status` inspects reviews, dependencies and evidence. Follow the [plan schema and transition rules](../docs/feature-plans.md). Plan tracking upgrades only that feature document to schema 2; project configuration/pins stay unchanged. Changed plans require explicit revision, and delivery requires fresh verification and separate user acceptance. These actions execute no project commands or models.
+
 ## 1. Inspect Context and Missing Answers
 
 From this template repository:
