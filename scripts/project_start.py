@@ -119,6 +119,24 @@ def executable(provider, root):
     raise ValueError('Install the ' + provider + ' CLI and make it available on PATH before starting')
 
 
+def notify_updates(root):
+    """Use the installed cache; portable starters can delegate to the shared CLI."""
+    try:
+        try:
+            from .toolkit_updates import startup_notice
+        except ImportError:
+            from toolkit_updates import startup_notice
+        startup_notice()
+    except ImportError:
+        try:
+            command = [str(executable('agents-monitor', root)), 'check-updates', '--startup']
+            result = subprocess.run(command, capture_output=True, text=True, timeout=1)
+            if result.returncode == 0 and result.stderr:
+                print(result.stderr, end='', file=sys.stderr)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+
+
 def start(provider, target, dry_run=False):
     require(provider in {'codex', 'claude'}, 'Choose codex or claude')
     root = project_root(target, provider)
@@ -127,6 +145,7 @@ def start(provider, target, dry_run=False):
         print(json.dumps(dict(status='planned', provider=provider, cwd=str(root), command=command,
                               monitor_started=False, model_calls=0), indent=2))
         return 0
+    notify_updates(root)
     # Keep stdin/stdout/stderr attached to the terminal. No headless mode,
     # automatic approval, model override, or background supervisor is added.
     return subprocess.run(command, cwd=root).returncode

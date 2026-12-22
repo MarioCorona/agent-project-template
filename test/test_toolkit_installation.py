@@ -916,5 +916,42 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.assertEqual(result['status'], 'not_running')
 
 
+    def test_cached_update_notice_reaches_native_start_without_project_changes(self):
+        import time
+        self.install()
+        self.initialize()
+        self.fake_provider('codex')
+        self.tool('check-updates', '--notify-on-start')
+        repository = json.loads((self.prefix / 'installation.json').read_text())['update_repository']
+        (self.prefix / 'updates').mkdir()
+        (self.prefix / 'updates/cache.json').write_text(json.dumps(dict(schema_version=1, checked_at=time.time(),
+            status='checked', repository=repository,
+            releases=[dict(version='99.0.0', ref='release/v99.0.0', revision='0'*40)])))
+        before = self.snapshot()
+        result = self.tool('start', 'codex', '--target', self.project)
+        self.assertIn('99.0.0 is available', result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)['argv']), 1)
+        self.assertEqual(self.snapshot(), before)
+        preview = self.tool('start', 'codex', '--target', self.project, '--dry-run')
+        self.assertNotIn('is available', preview.stderr)
+
+    def test_portable_starter_uses_the_cached_notice_cli_contract(self):
+        self.install()
+        self.initialize()
+        self.fake_provider('codex')
+        self.fake_provider('agents-monitor')
+        folder = self.base / 'provider tools'
+        script = folder / ('agents-monitor.py' if os.name == 'nt' else 'agents-monitor')
+        body = ('import sys\nassert sys.argv[1:]==["check-updates","--startup"]\n'
+                'print("Cached toolkit update is available", file=sys.stderr)\n')
+        script.write_text(('' if os.name == 'nt' else '#!' + sys.executable + '\n') + body)
+        script.chmod(0o700)
+        before = self.snapshot()
+        result = self.run_command([sys.executable, self.project / 'scripts/start_agent.py', 'codex'])
+        self.assertIn('Cached toolkit update is available', result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)['argv']), 1)
+        self.assertEqual(self.snapshot(), before)
+
+
 if __name__ == '__main__':
     unittest.main()

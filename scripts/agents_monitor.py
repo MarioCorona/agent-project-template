@@ -13,7 +13,7 @@ import sys
 import initialize_project as bootstrap
 import project_languages as languages
 import initialization_questions as wizard
-from toolkit_distribution import ROOT, describe, hashes, replace_file, require
+from toolkit_distribution import ROOT, describe, hashes, replace_file, require, repository_sources
 
 PROJECT_RECORD = '.agents-monitor.json'
 
@@ -180,6 +180,22 @@ def main():
     command.add_argument('provider', choices=('codex', 'claude'))
     command.add_argument('--target', type=Path, default=Path.cwd())
     command.add_argument('--dry-run', action='store_true', help='Preview the native command and initial prompt without starting a session')
+    for name in ('check-updates', 'self-update'):
+        command = sub.add_parser(name, help='Inspect stable toolkit releases' if name == 'check-updates' else
+                                 'Update this installed tool while preserving preferences and project pins')
+        origin = command.add_mutually_exclusive_group()
+        origin.add_argument('--repository', help='Explicit Git update source; credentials stay in Git credential storage')
+        origin.add_argument('--host', choices=tuple(repository_sources()), help='Configured update host')
+        if name == 'check-updates':
+            notice = command.add_mutually_exclusive_group()
+            notice.add_argument('--notify-on-start', dest='notify', action='store_const', const=True,
+                                help='Enable daily cached startup notices, without a network request')
+            notice.add_argument('--no-notify-on-start', dest='notify', action='store_const', const=False,
+                                help='Disable startup notices, without a network request')
+            command.add_argument('--startup', action='store_true', help=argparse.SUPPRESS)
+        else:
+            command.add_argument('--version', dest='release', help='Select an explicit stable version; downgrades are refused')
+            command.add_argument('--dry-run', action='store_true', help='Query releases and preview without downloads or persistent changes')
     for name in ('doctor', 'status'):
         command = sub.add_parser(name, help='Inspect project prerequisites and observed supervision without starting models')
         command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
@@ -208,7 +224,19 @@ def main():
             description = describe()
             print(json.dumps({key: description[key] for key in ('version', 'compatibility_version', 'content_sha256', 'source_revision') if key in description}, indent=2))
             return 0
-        if args.command in {'doctor', 'status', 'supervision'}:
+        if args.command in {'check-updates', 'self-update'}:
+            from toolkit_updates import check_updates, self_update, installed_context, configure_notice, startup_notice
+            if args.command == 'self-update':
+                result = self_update(args.repository, args.host, args.release, args.dry_run)
+            elif args.startup:
+                startup_notice()
+                return 0
+            elif args.notify is not None:
+                require(args.repository is None and args.host is None, 'Configure startup notices separately from an explicit release query')
+                result = configure_notice(installed_context(), args.notify)
+            else:
+                result = check_updates(args.repository, args.host)
+        elif args.command in {'doctor', 'status', 'supervision'}:
             from project_operations import doctor, status, supervise
             root = consuming_root(args.target)
             if args.command == 'supervision':

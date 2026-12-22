@@ -58,3 +58,7 @@ The filesystem must support hard links, such as local NTFS or common Linux files
 | Configuration missing after clone | Import preferences or initialize again; generated files are ignored by design |
 
 Use `export-config` / `import-config` to move preferences, not runtime databases or authority. Review free-form prose before sharing a profile. Import never replaces existing saved configuration.
+
+## Tool Updates and Project Pins
+
+Use `check-updates` to query available stable versions and `self-update` to update the shared installation. A self-update leaves each project pinned to its existing snapshot and keeps both language and startup-notice preferences. Preview/apply `update .` separately when the project should migrate. Optional startup notices are configured through `check-updates --notify-on-start` / `--no-notify-on-start`, use a daily cache and never wait for network in the foreground. See [installation updates](installation.md#check-and-update-the-installed-tool) for source selection, offline behavior and recovery.

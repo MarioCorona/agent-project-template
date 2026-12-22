@@ -16,32 +16,39 @@ SPDX-License-Identifier: MIT
 
 The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
 
-Stable commands select `release/v1.0.3`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+Stable commands select `release/v1.1.0`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
 
 Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
 
 Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare the filtered export and run `--prepared PATH --validate` before `--publish`. Validation checks every exact exported branch tip. Missing, failed or stale validation blocks publication. See [publication](repository-mirroring.md).
 
+## 1.1.0
+
+- Add `check-updates` and `self-update` using numeric stable-release discovery on configured Git sources.
+- Preserve language and notification preferences, custom installation paths, retained snapshots and project pins; verify downloaded refs and declarations before activation.
+- Add explicit opt-in daily startup notices with cached results, bounded background checks and offline backoff.
+- Keep project migration explicit through `update`; add local-remote and simulated-startup regressions without model calls.
+
 ## 1.0.3
 
-+- Bound retries for transient Windows sharing violations when publishing owned compaction requests, stop requests and watcher heartbeats; user-file recovery remains separate.
-+- Wait for the simulated compaction host's readiness before starting its client, include terminal diagnostics in cycle assertions and give local Git fixture setup a 60-second deadline.
-+- Exercise contention recovery, expiry, cancellation and permanent errors without model calls. Runtime/model budgets are unchanged.
+- Bound retries for transient Windows sharing violations when publishing owned compaction requests, stop requests and watcher heartbeats; user-file recovery remains separate.
+- Wait for the simulated compaction host's readiness before starting its client, include terminal diagnostics in cycle assertions and give local Git fixture setup a 60-second deadline.
+- Exercise contention recovery, expiry, cancellation and permanent errors without model calls. Runtime/model budgets are unchanged.
 
 ## 1.0.2
 
-+- Keep Claude quota-observation sequences strictly increasing within each owned stream even when the wall clock repeats or moves backwards.
-+- Make the rate-limit stream regression deterministic by simulating repeated and decreasing clock readings. Windows Python 3.11 exposed the original collision; Windows 3.13/3.14 and all Linux jobs passed 1.0.1.
-+- Preserve both previous published release refs; compatibility generation remains 1.
+- Keep Claude quota-observation sequences strictly increasing within each owned stream even when the wall clock repeats or moves backwards.
+- Make the rate-limit stream regression deterministic by simulating repeated and decreasing clock readings. Windows Python 3.11 exposed the original collision; Windows 3.13/3.14 and all Linux jobs passed 1.0.1.
+- Preserve both previous published release refs; compatibility generation remains 1.
 
 ## 1.0.1
 
-+- Verify historical release metadata against the inspected snapshot, preserving legacy migrations across human versions.
+- Verify historical release metadata against the inspected snapshot, preserving legacy migrations across human versions.
 - Normalize tracked text to LF across checkout platforms while retaining CRLF for batch files.
-+- Fix Windows writer-lock contention and run simulated Python hosts through the interpreter.
-+- Use cooperative owned-run interruption for recovery fixtures on hosts without an attached console.
-+- Compare Git ignore paths through its NUL-delimited protocol and avoid testing an identical public copy twice.
-+- The initial Windows matrix exposed these issues in 1.0.0; the remaining Windows 3.11 clock-resolution issue is corrected in 1.0.2.
+- Fix Windows writer-lock contention and run simulated Python hosts through the interpreter.
+- Use cooperative owned-run interruption for recovery fixtures on hosts without an attached console.
+- Compare Git ignore paths through its NUL-delimited protocol and avoid testing an identical public copy twice.
+- The initial Windows matrix exposed these issues in 1.0.0; the remaining Windows 3.11 clock-resolution issue is corrected in 1.0.2.
 
 ## 1.0.0
 

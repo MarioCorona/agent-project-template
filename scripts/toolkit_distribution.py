@@ -30,6 +30,14 @@ DEFAULT_REPOSITORY = 'https://github.com/MarioCorona/agent-project-template.git'
 REPOSITORIES = {'github': DEFAULT_REPOSITORY}
 
 
+def repository_environment():
+    """Repository-local environment from a consuming project cannot redirect Git."""
+    environment = dict(os.environ)
+    for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'):
+        environment.pop(key, None)
+    return environment
+
+
 def repository_sources(root=ROOT):
     """Private host configuration stays outside the public source tree."""
     root = Path(root)
@@ -66,7 +74,7 @@ def source_repository(root=ROOT):
     if not (root / '.git').exists():
         return DEFAULT_REPOSITORY
     result = subprocess.run(['git', '-C', str(root), 'config', '--get', 'remote.origin.url'],
-                            capture_output=True, text=True, timeout=5, check=False)
+                            capture_output=True, text=True, timeout=5, check=False, env=repository_environment())
     value = result.stdout.strip() if result.returncode == 0 else ''
     try:
         if '://' in value:
@@ -215,7 +223,7 @@ def describe(root=ROOT, files=None):
     revision = None
     if (root / '.git').exists():
         result = subprocess.run(['git', '-C', str(root), 'rev-parse', '--verify', 'HEAD'],
-                                capture_output=True, text=True, timeout=5, check=False)
+                                capture_output=True, text=True, timeout=5, check=False, env=repository_environment())
         if result.returncode == 0:
             revision = result.stdout.strip()
     return dict(schema_version=1, content_sha256=digest, source_revision=revision,
@@ -247,7 +255,7 @@ def launcher_text(snapshot):
             shlex.quote(str(script)) + ' "$@"\n')
 
 
-def install(prefix=None, bin_dir=None, dry_run=False, source=ROOT):
+def install(prefix=None, bin_dir=None, dry_run=False, source=ROOT, *, update_repository=None, expected_record=None):
     default_prefix, default_bin = defaults()
     prefix = destination(prefix if prefix is not None else default_prefix)
     bin_dir = destination(bin_dir if bin_dir is not None else default_bin)
@@ -266,8 +274,12 @@ def install(prefix=None, bin_dir=None, dry_run=False, source=ROOT):
     content = launcher_text(snapshot).encode('utf-8')
     old_record = marker.read_bytes() if marker.exists() else None
     old_launcher = launcher.read_bytes() if launcher.exists() else None
+    require(expected_record is None or old_record == expected_record,
+            'Installation changed during self-update; retry without overwriting concurrent changes')
+    previous_repository = None
     if old_record is not None:
         record = json.loads(old_record)
+        previous_repository = record.get('update_repository')
         require(isinstance(record, dict) and record.get('schema_version') == 1 and record.get('launcher') == str(launcher),
                 'Existing installation does not match this launcher directory')
         require(old_launcher is None or old_launcher == content or
@@ -300,8 +312,19 @@ def install(prefix=None, bin_dir=None, dry_run=False, source=ROOT):
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
-    replace_file(launcher, content, old_launcher, executable=os.name != 'nt')
     record = dict(schema_version=1, launcher=str(launcher), launcher_sha256=hashlib.sha256(content).hexdigest(),
-                  content_sha256=version)
-    replace_file(marker, (json.dumps(record, indent=2) + '\n').encode(), old_record)
+                  content_sha256=version, update_repository=update_repository or previous_repository or description.get('source_repository', DEFAULT_REPOSITORY))
+    try:
+        replace_file(launcher, content, old_launcher, executable=os.name != 'nt')
+        replace_file(marker, (json.dumps(record, indent=2) + '\n').encode(), old_record)
+    except (OSError, ValueError):
+        # Self-update has a known original installation. Roll back only our own
+        # launcher when its marker is still original; never clobber a rival writer.
+        if expected_record is not None and old_launcher is not None:
+            try:
+                if marker.read_bytes() == old_record and launcher.read_bytes() == content:
+                    replace_file(launcher, old_launcher, content, executable=os.name != 'nt')
+            except (OSError, ValueError):
+                raise ValueError('Self-update activation needs reconciliation; inspect retained installation recovery files') from None
+        raise
     return result
