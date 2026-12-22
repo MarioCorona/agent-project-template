@@ -16,11 +16,18 @@ SPDX-License-Identifier: MIT
 
 The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
 
-Stable commands select `release/v1.2.0`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+Stable commands select `release/v1.2.1`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
 
 Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
 
 Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare the filtered export and run `--prepared PATH --validate` before `--publish`. Validation checks every exact exported branch tip. Missing, failed or stale validation blocks publication. See [publication](repository-mirroring.md).
+
+## 1.2.1
+
+- Accept CRLF managed feature blocks after Windows editor saves, preserving notes outside the block.
+- Normalize Git discovery line endings and keep fixture byte assertions independent of platform newline translation.
+- Write generated module fixtures in UTF-8 so language validation code is independent of the Windows ANSI code page.
+- Add an explicit CRLF resume regression. Preserve the already published 1.2.0 ref; compatibility generation remains 1.
 
 ## 1.2.0
 

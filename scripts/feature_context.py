@@ -70,7 +70,7 @@ def parse_record(text, identifier):
     if text.count(START) != 1 or text.count(END) != 1 or text.index(START) > text.index(END):
         raise ValueError('Feature plan must contain exactly one managed block; preserve and reconcile it')
     block = text.split(START, 1)[1].split(END, 1)[0].strip()
-    match = re.fullmatch(r'```json\n(.*?)\n```', block, re.DOTALL)
+    match = re.fullmatch(r'```json\r?\n(.*?)\r?\n```', block, re.DOTALL)
     if not match:
         raise ValueError('Invalid feature managed block')
     record = load_json(match[1])

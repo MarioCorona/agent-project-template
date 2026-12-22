@@ -256,11 +256,12 @@ class ProjectFeatureTests(unittest.TestCase):
         self.assertEqual(active_feature(self.project)['answers']['title'], self.answers['title'])
 
     def test_invalid_ids_missing_directories_and_toolkit_targets_are_rejected(self):
+        before = self.snapshot()
         for identifier in ('../escape', 'UPPER', 'a--b', 'a' * 65):
             self.feature(expected=1, extra=('--id', identifier))
         self.command('feature', self.base / 'absent', '--non-interactive', expected=1)
         self.command('feature', ROOT, '--non-interactive', expected=1)
-        self.assertEqual(self.snapshot(), {'app.py': b'print("existing")\n'})
+        self.assertEqual(self.snapshot(), before)
 
     def test_linked_git_worktree_preserves_index_and_records_its_commit(self):
         self.init_git(commit=True)
@@ -287,6 +288,15 @@ class ProjectFeatureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'timed out'):
                 features.feature(self.project)
         self.assertEqual(self.snapshot(), before)
+
+    def test_windows_editor_crlf_plan_resumes_and_preserves_owner_notes(self):
+        self.feature(self.answers)
+        path = self.project / 'docs/features/feature-001.md'
+        path.write_bytes(path.read_bytes().replace(b'\n', b'\r\n') + b'\r\nOwner review notes.\r\n')
+        result = self.feature({'title': 'Reviewed title'})
+        self.assertEqual(result['answers']['title'], 'Reviewed title')
+        self.assertTrue(path.read_bytes().endswith(b'\r\nOwner review notes.\r\n'))
+        self.assertEqual(active_feature(self.project)['answers']['goal'], self.answers['goal'])
 
 
 if __name__ == '__main__':

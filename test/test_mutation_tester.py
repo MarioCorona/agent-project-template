@@ -44,7 +44,7 @@ class MutationTesterTests(unittest.TestCase):
         for name, content in files.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content)
+            path.write_text(content, encoding='utf-8')
         (self.root / 'PROJECT_CONFIG.md').write_text('Synthetic fixture; no model calls.\n')
         return files
 

@@ -106,7 +106,8 @@ def git(root, *arguments, optional=False):
 
 
 def survey(root):
-    has_git = git(root, 'rev-parse', '--is-inside-work-tree', optional=True) == b'true\n'
+    observed = git(root, 'rev-parse', '--is-inside-work-tree', optional=True)
+    has_git = observed is not None and observed.strip() == b'true'
     require(has_git or not (root / '.git').exists(), 'Project Git metadata is unavailable; reconcile it before intake')
     revision = None
     changes = []
