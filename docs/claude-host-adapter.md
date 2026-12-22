@@ -52,3 +52,7 @@ On a launcher deadline, pressure signal, or checkpoint request, the launcher wri
 ## Limits
 
 No occupied-context metering, no cooperating-host `/compact` operation yet (design increment 5), no profile-level `max_turns`/`max_budget_usd` overrides yet (the default turn cap is 64), and no automatic feeding of `rate_limit_event` samples into the monitor (increment 4; the summary already carries normalized windows). Live attempts on Windows and Linux were interrupted; successful host completion remains unverified.
+
+## Observation Ordering
+
+Rate-limit samples receive a wall-clock-seeded sequence that strictly increases within the owned stream. Equal or backwards clock readings cannot produce duplicate or decreasing sample identifiers. This does not alter provider reset timestamps, infer available quota, or establish ordering across separate hosts. The regression uses repeated and decreasing clock readings with a simulated stream.

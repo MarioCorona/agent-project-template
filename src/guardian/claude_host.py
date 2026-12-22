@@ -138,6 +138,7 @@ class ClaudeStreamHost:
         self.rate_limits = {}
         self.rate_limit_status = None
         self.rate_limit_samples = deque(maxlen=16)
+        self.rate_limit_sequence = 0
         self.quota_rejected = False
         self.terminal = None
         self.usage = None
@@ -329,7 +330,9 @@ class ClaudeStreamHost:
             self.api_retries += 1
 
     def _rate_limit(self, info):
-        sample = normalize_rate_limits(info, time.time_ns())
+        sequence = max(time.time_ns(), self.rate_limit_sequence + 1)
+        sample = normalize_rate_limits(info, sequence)
+        self.rate_limit_sequence = sequence
         status = info.get('status')
         self.rate_limit_status = status[:32] if isinstance(status, str) else None
         for window in sample['windows']:

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 
 from src.guardian import SupervisionError
 from src.guardian.claude_host import ClaudeStreamHost, STREAMING_ARGS, normalize_rate_limits
@@ -159,7 +160,9 @@ class ClaudeHostTests(unittest.TestCase):
 
     def test_rate_limit_events_become_monitor_samples(self):
         host = self.host('rate-limit')
-        summary = self.run_turn(host)
+        # Windows clocks can repeat ticks; wall time can also move backwards.
+        with patch('src.guardian.claude_host.time.time_ns', side_effect=[10, 10, 9]):
+            summary = self.run_turn(host)
         self.assertEqual(summary['rate_limit_status'], 'rejected')
         self.assertTrue(summary['quota_rejected'])
         self.assertEqual(summary['rate_limits']['seven_day']['used_percent'], 100.0)
