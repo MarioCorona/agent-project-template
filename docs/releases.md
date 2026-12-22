@@ -1,0 +1,34 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
+# Releases and Compatibility
+
+`scripts/toolkit_version.py` owns the human version. Installation results, new project records and `agents-monitor --version` expose:
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Semantic release version |
+| `compatibility_version` | Configuration/CLI compatibility generation |
+| `content_sha256` | Exact immutable payload identity |
+| `source_revision` | Source commit when available |
+
+The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
+
+Stable commands select `release/v1.0.0`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Protect release branches against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+
+Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
+
+Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare the filtered export and run `--prepared PATH --validate` before `--publish`. Validation checks every exact exported branch tip. Missing, failed or stale validation blocks publication. See [publication](repository-mirroring.md).
+
+## 1.0.0
+
+- Retain actual displaced files, reject concurrent-save overwrites and provide explicit restoration.
+- Isolate user data in tests and add Windows/Linux CI for Python 3.11, 3.13 and 3.14.
+- Add read-only diagnostics and an opt-in owned watcher with heartbeat and cooperative stop.
+- Bind mandatory functional validation to exported refs and reconcile interrupted push receipts.
+- Add release/compatibility identity and portable preferences excluding authority and bindings.
+- Share the configuration parser and separate onboarding, operations and capability evidence.
+
+Unchanged historical public branch tips may predate a static checker. Their full test suites and available static checks are still mandatory; unavailable historical checks are explicitly recorded as `unchanged_legacy_unavailable`. A new or changed tip missing any mandatory checker is rejected. This exception cannot excuse removed checks in a new release.

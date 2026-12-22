@@ -29,6 +29,7 @@ class RemoteInstallationTests(unittest.TestCase):
         self.git('add', '.')
         self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'Toolkit fixture')
         self.revision = self.git('rev-parse', 'HEAD').strip()
+        self.git('branch', 'release/v1.0.0')
         self.repository = self.source.as_uri()
         self.prefix = self.base / 'installed toolkit'
         self.bin = self.base / 'command bin'

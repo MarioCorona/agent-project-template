@@ -31,7 +31,8 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.answers = json.loads((ROOT / 'examples/bootstrap-answers.json').read_text())
         self.answer_file = self.base / 'answers.json'
         self.answer_file.write_text(json.dumps(self.answers))
-        self.env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        self.env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
+                        AGENTS_MONITOR_DATA_DIR=str(self.base / 'isolated user data'))
 
     def run_command(self, args, expected=0, input_text=None):
         result = subprocess.run(args, input=input_text, capture_output=True, text=True,
@@ -221,7 +222,7 @@ class ToolkitInstallationTests(unittest.TestCase):
         result = json.loads(self.tool('init', self.project, '--non-interactive', expected=2).stdout)
         self.assertEqual(result['answers']['name'], 'Saved Name')
         self.assertNotIn('name', [item['key'] for item in result['questions']])
-        self.assertEqual({p.name for p in self.project.iterdir()}, {'PROJECT_CONFIG.md', '.gitignore'})
+        self.assertEqual({p.name for p in self.project.iterdir()}, {'PROJECT_CONFIG.md', '.gitignore', '.agents-monitor-recovery'})
 
     def test_terminal_wizard_collects_conditional_questions_and_generates_project(self):
         self.install()
@@ -771,6 +772,130 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.initialize(expected=1)
         self.assertEqual(list(self.project.iterdir()), [self.project / 'docs'])
         self.assertEqual(list(outside.iterdir()), [])
+
+
+    def test_release_identity_retains_exact_content_pin(self):
+        installed = self.install()
+        version = json.loads(self.tool('--version').stdout)
+        self.assertEqual(version['version'], '1.0.0')
+        self.assertEqual(version['compatibility_version'], 1)
+        self.assertEqual(version['content_sha256'], installed['content_sha256'])
+        self.initialize()
+        self.assertEqual(json.loads((self.project / '.agents-monitor.json').read_text())['toolkit']['version'], '1.0.0')
+
+    def test_diagnostics_observe_without_creating_ledger_or_changing_project(self):
+        self.install()
+        self.initialize()
+        before = self.snapshot()
+        result = json.loads(self.tool('status', self.project).stdout)
+        self.assertFalse(result['watcher']['running'])
+        self.assertFalse(result['guardian']['initialized'])
+        self.assertFalse(result['interactive_session_supervised'])
+        report = json.loads(self.tool('doctor', self.project, expected=2).stdout)
+        self.assertEqual(report['status'], 'needs_attention')
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse((self.project / '.agent-runtime').exists())
+
+    def configure_supervision(self):
+        self.install()
+        self.initialize()
+        self.tool('guardian', '--workspace', self.project, 'init', '--policy', ROOT / 'examples/guardian/policy.json')
+        binding = json.loads((ROOT / 'examples/guardian/monitor-binding.json').read_text())
+        binding.update(registry=str(self.base / 'quota.sqlite'), provider='external', auto_checkpoint=False)
+        path = self.base / 'binding.json'
+        path.write_text(json.dumps(binding))
+        self.tool('guardian', '--workspace', self.project, 'configure-monitor', '--input', path)
+
+    def test_owned_monitor_starts_reports_heartbeat_rejects_duplicates_and_stops(self):
+        self.configure_supervision()
+        self.addCleanup(lambda: self.tool('supervision', 'stop', '--target', self.project))
+        result = json.loads(self.tool('supervision', 'start', '--target', self.project, '--session-consent').stdout)
+        self.assertEqual(result['status'], 'started')
+        self.assertTrue(result['watcher']['running'])
+        token = result['watcher']['token']
+        result = json.loads(self.tool('supervision', 'start', '--target', self.project, '--session-consent').stdout)
+        self.assertEqual(result['status'], 'already_running')
+        self.assertEqual(result['watcher']['token'], token)
+        result = json.loads(self.tool('status', self.project).stdout)
+        self.assertTrue(result['guardian']['configured'])
+        self.assertFalse(result['watcher']['monitor']['admission'])
+        self.assertFalse(result['interactive_session_supervised'])
+        stopped = json.loads(self.tool('supervision', 'stop', '--target', self.project).stdout)
+        self.assertEqual(stopped['status'], 'stopped')
+        self.assertFalse(stopped['watcher']['running'])
+
+    def test_supervision_requires_consent_and_explicit_prerequisites(self):
+        self.install()
+        self.initialize()
+        result = self.tool('supervision', 'start', '--target', self.project, expected=1)
+        self.assertIn('consent', result.stderr)
+        result = self.tool('supervision', 'start', '--target', self.project, '--session-consent', expected=1)
+        self.assertIn('explicit monitor binding', result.stderr)
+        self.assertFalse((self.project / '.agent-runtime').exists())
+
+    def test_portable_profile_roundtrip_preserves_languages_without_authority(self):
+        self.install()
+        self.answers.update(chat_language='Spanish', documentation_language='French', supervision_startup='enabled')
+        self.answer_file.write_text(json.dumps(self.answers))
+        self.initialize()
+        profile = self.base / 'profile.json'
+        self.tool('export-config', self.project, '--output', profile)
+        data = json.loads(profile.read_text())
+        self.assertEqual(data['answers']['chat_language'], 'Spanish')
+        for name in ('commit_policy', 'push_policy', 'delegation_scope', 'guardian_routing', 'supervision_startup'):
+            self.assertNotIn(name, data['answers'])
+        target = self.base / 'second machine project'
+        self.tool('import-config', target, '--input', profile, '--dry-run')
+        self.assertFalse(target.exists())
+        result = json.loads(self.tool('import-config', target, '--input', profile).stdout)
+        self.assertEqual(result['status'], 'initialized')
+        answers, _ = read_configuration(target)
+        self.assertEqual(answers['documentation_language'], 'French')
+        self.assertIsNone(answers.get('supervision_startup'))
+        self.assertIsNone(answers.get('push_policy'))
+        before = (target / 'PROJECT_CONFIG.md').read_bytes()
+        self.tool('import-config', target, '--input', profile, expected=1)
+        self.assertEqual((target / 'PROJECT_CONFIG.md').read_bytes(), before)
+
+    def test_import_rejects_embedded_authority(self):
+        self.install()
+        profile = self.base / 'profile.json'
+        profile.write_text(json.dumps(dict(schema_version=1, kind='agents-monitor-preferences', toolkit_version='1.0.0',
+                                          answers=dict(chat_language='English', push_policy='Always'))))
+        self.tool('import-config', self.project, '--input', profile, expected=1)
+        self.assertFalse(self.project.exists())
+
+    def test_recovery_lists_and_restores_original_while_retaining_current_file(self):
+        from scripts.file_transactions import replace_file
+        self.install()
+        self.initialize()
+        path = self.project / 'README.md'
+        original = path.read_bytes()
+        replace_file(path, b'Updated instructions', original)
+        report = json.loads(self.tool('recovery', 'list', '--target', self.project).stdout)
+        entry = next(item['entry'] for item in report['entries'] if item['path'] == 'README.md')
+        self.tool('recovery', 'restore', '--target', self.project, '--entry', entry, '--dry-run')
+        self.assertEqual(path.read_bytes(), b'Updated instructions')
+        self.tool('recovery', 'restore', '--target', self.project, '--entry', entry)
+        self.assertEqual(path.read_bytes(), original)
+        self.assertIn(b'Updated instructions', [p.read_bytes() for p in
+                      (self.project / '.agents-monitor-recovery').glob('*/previous')])
+        self.tool('recovery', 'restore', '--target', self.project, '--entry', '../outside', expected=1)
+
+    def test_stale_heartbeat_does_not_establish_running_supervision(self):
+        import time
+        from src.guardian import compat
+        self.install()
+        self.initialize()
+        runtime = self.project / '.agent-runtime/supervision'
+        runtime.mkdir(parents=True)
+        (runtime / 'service.json').write_text(json.dumps(dict(schema_version=1, token='f'*32, pid=os.getpid(),
+            boot=compat.boot_identifier(), state='running', heartbeat=time.monotonic()-60)))
+        result = json.loads(self.tool('status', self.project).stdout)
+        self.assertEqual(result['watcher']['state'], 'stale')
+        self.assertFalse(result['watcher']['running'])
+        result = json.loads(self.tool('supervision', 'stop', '--target', self.project).stdout)
+        self.assertEqual(result['status'], 'not_running')
 
 
 if __name__ == '__main__':

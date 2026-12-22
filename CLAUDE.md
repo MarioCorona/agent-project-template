@@ -35,10 +35,10 @@ python3 scripts/guardian.py --help                # guardian CLI (many subcomman
 - `agents/` — provider-neutral contract (`README.md`) plus specialist role files (requirements-analyst, requirements-auditor, hld-architect, hld-auditor, lld-architect, lld-auditor, implementer, tester, mutation-tester) and `guardian.md`/`runtime-policy.md`. Roles must stay independent of provider launch settings and consuming-project tech choices.
 - `templates/` — files copied into consuming projects, including per-runtime adapters (`.claude/agents/*.md`, `.codex/agents/*.toml`) and optional `templates/guardian/` adapters. `validate_adapters.py` enforces that adapters match `agents/`; changing a role usually means updating the role file, both adapters, and re-running it.
 - `rules/` — workflow rules (documentation/HLD/LLD/ADR/audit conventions, initialization flow, bootstrap CLI, runtime adapters). Normative contracts have a single owning location; cite rather than duplicate.
-- `docs/` — guardian user guides plus `docs/design/` proposals, and `*-live-validation.md` records of real-runtime trials. Docs deliberately distinguish confirmed facts from unverified claims (e.g. Claude Code execution and native named-agent discovery are still unverified) — preserve that honesty when editing.
+- `docs/` — guardian user guides plus `docs/design/` proposals, and `*-live-validation.md` records of real-runtime trials. Docs deliberately distinguish confirmed facts from unverified claims (e.g. successful Claude host completion and native named-agent discovery remain unverified; Claude exec has an accepted Windows validation) — preserve that honesty when editing.
 - `examples/` — illustrative only (policies, answers); not defaults or authorization.
 
-**Initializer (`scripts/initialize_project.py`):** agent asks questions, CLI persists confirmed English answers into the consuming project's `PROJECT_CONFIG.md`, then `apply` generates files without overwriting differing existing ones (reported for reconciliation). Idempotent.
+**Initializer (`scripts/initialize_project.py`):** agent asks questions, CLI persists confirmed answers in the selected documentation language into the consuming project's `PROJECT_CONFIG.md`, then `apply` generates files without overwriting differing existing ones (reported for reconciliation). Idempotent.
 
 **Guardian (`src/guardian/`, CLI `scripts/guardian.py`):** layered, each module building on the previous:
 - `controller.py` — SQLite-backed task/assignment/handoff state; process success never auto-accepts work, coordinator must confirm evidence and accept criteria.
@@ -57,3 +57,11 @@ Tests in `test/` mirror these modules; `test_guardian_lifecycle.py` ties them to
 - Follow the commit attribution policy in `AGENTS.md`: never append AI model, tool or provider coauthors (including Claude, Anthropic, OpenAI or ChatGPT); retain legitimate human coauthors. Product names may still describe the technical change.
 - When touching guardian behavior, update the matching `docs/guardian-*.md` and the README paragraph; the README is the index of what is implemented vs. unverified.
 - Do not initialize this repo as a consuming project or assume a watchdog is running because the operational-recovery instructions exist; if `docs/operations/guardian/RESUME.md` is present, reconcile it before resuming.
+
+## Operations and Releases
+
+`scripts/project_configuration.py` owns the managed JSON envelope shared by the initializer and portable starter. `scripts/file_transactions.py` coordinates toolkit writers and retains displaced inodes before no-clobber publication. Recovery originals are intentionally retained, including late external-editor writes. See `docs/project-operations.md`.
+
+`agents-monitor doctor/status` inspect configuration without creating a controller. `supervision start/status/stop` own an opt-in watcher; its process identity and heartbeat never imply that the interactive client is supervised. Only registered guardian launches receive execution enforcement. Monitor settings and runtime state remain project-local.
+
+Human versions and compatibility generations live in `scripts/toolkit_version.py`; immutable content hashes remain authoritative. Portable profiles exclude authority and machine bindings. `python3 scripts/verify.py --filtered` is the offline development gate. The publisher requires successful tests and static checks bound to every exact prepared public branch tip; use `--prepared PATH --validate` before `--publish`.

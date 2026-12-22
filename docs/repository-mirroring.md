@@ -16,7 +16,7 @@ Private configuration lives under `.gitea/`:
 - `distribution.json` declares optional private distribution host aliases. Without it, the installer uses GitHub.
 - `public-export.json` declares the public destination, exact published branches, excluded root paths, historical text replacements and forbidden markers.
 
-The entire directory is removed from every exported commit, including these settings and the private README/installation guide. Runtime backups under `.agent-runtime/` are also excluded. The public clone intentionally lacks the private publication policy.
+The entire directory is removed from every exported commit, including these settings and the private README/installation guide. Runtime backups under `.agent-runtime/` and `.agents-monitor-recovery/` file originals at every depth are also excluded. The public clone intentionally lacks the private publication policy.
 
 Prepare a new export from a clean, committed private checkout:
 
@@ -26,13 +26,18 @@ python3 scripts/export_public.py --output /private/path/publication
 
 Preparation captures current public references and backs up the old public history. It reconstructs trees and commits in an isolated repository, removes excluded paths at every revision, applies configured text replacements to blobs and messages, preserves author/committer identities and dates, and scans all reachable output objects and paths for forbidden markers. It refuses unknown destination refs, malformed settings and modified signed commits. It never rewrites source branches.
 
-Review the report and clone the prepared `public.git` locally to run tests and documentation checks. The private manifest records source/export mappings and backups; never commit or publish it. Publish exactly that reviewed export:
+Review the report and validate every exact prepared public branch tip with the mandatory gate. The private manifest records source/export mappings and backups; never commit or publish it. Publish exactly that reviewed export:
 
 ```sh
+python3 scripts/export_public.py --prepared /private/path/publication --validate
 python3 scripts/export_public.py --prepared /private/path/publication --publish
 ```
 
-Publishing revalidates the policy, source refs, output refs and privacy scan. An atomic push uses exact force-with-lease values captured during preparation; concurrent destination changes block publication. Exports with an unchanged policy are deterministic. A source fast-forward produces a public fast-forward, while historical cleanup or policy changes can require an explicitly reviewed rewrite. Only configured branches are published; new private branches are not automatically included. Unexpected destination branches or tags require review rather than silent deletion.
+Validation checks out every exported tip in a temporary clone, isolates user data, runs the full offline suite plus host-doc/adapter/license checks, and records logs and `validation.json`. A missing, failed, incomplete or stale report blocks publication. There is no bypass flag.
+
+Publishing revalidates the policy, source refs, output refs, successful validation binding and privacy scan. An atomic push uses exact force-with-lease values captured during preparation; concurrent destination changes block publication. Exports with an unchanged policy are deterministic. A source fast-forward produces a public fast-forward, while historical cleanup or policy changes can require an explicitly reviewed rewrite. Only configured branches are published; new private branches are not automatically included. Unexpected destination branches or tags require review rather than silent deletion.
+
+The manifest records `publishing` before the atomic push. If the push succeeded but receipt verification was interrupted, repeat `--publish`: matching remote refs are reconciled without another push. Divergent refs still require review.
 
 Keep backups until verification succeeds. Recheck public refs and scan a fresh public clone. Filtering cannot erase existing third-party clones, forks, caches or internal hosting references. If old data remains accessible, request review through the hosting provider's support options; do not promise complete internet erasure.
 
@@ -47,3 +52,5 @@ python3 scripts/install.py --print-command --host github
 ```
 
 Explicit private host aliases can be retained in installed snapshot metadata. Neither that local runtime state nor private source configuration is published. The upstream owner must separately set its repository visibility to private and authorize collaborators; filtering GitHub does not change upstream access permissions.
+
+Unchanged historical public branch tips may predate a static checker. Their full test suites and available static checks are still mandatory; unavailable historical checks are explicitly recorded as `unchanged_legacy_unavailable`. A new or changed tip missing any mandatory checker is rejected. This exception cannot excuse removed checks in a new release.

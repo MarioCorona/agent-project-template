@@ -29,6 +29,8 @@ def validate(root=ROOT):
         files.extend(path for path in (root / directory).rglob('*')
                      if path.is_file() and '__pycache__' not in path.parts and
                      path.suffix in {'.py', '.md', '.toml', '.json', '.txt'})
+    for directory in ('.github/workflows', '.gitea/workflows'):
+        files.extend((root / directory).glob('*.yml'))
     checked = 0
     for path in sorted(files):
         notice = path.with_name(path.name + '.license') if path.suffix in {'.json', '.txt'} else path

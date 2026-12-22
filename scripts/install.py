@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 
-from toolkit_distribution import bootstrap_command, defaults, destination, install, replace_file, repository_sources, source_repository
+from toolkit_distribution import bootstrap_command, defaults, destination, install, replace_file, repository_sources, source_repository, RELEASE_REF
 import project_languages as languages
 
 
@@ -23,7 +23,7 @@ def main():
     origin = parser.add_mutually_exclusive_group()
     origin.add_argument('--repository', help='Bootstrap-only explicit Git URL; defaults to the recognized source host')
     origin.add_argument('--host', choices=tuple(sources), help='Bootstrap-only host override; private hosts require explicit source configuration')
-    parser.add_argument('--ref', help='Bootstrap-only branch or tag; defaults to main')
+    parser.add_argument('--ref', help='Bootstrap-only branch or tag; defaults to the stable release ref')
     parser.add_argument('--shell', choices=('posix', 'powershell', 'cmd'), help='Bootstrap-only target shell; defaults to PowerShell on Windows or POSIX elsewhere')
     parser.add_argument('--chat-language', help='Default chat language for new projects; independent of documentation')
     parser.add_argument('--documentation-language', help='Default documentation language for new projects')
@@ -37,7 +37,7 @@ def main():
         if args.print_command:
             repository = args.repository if args.repository is not None else sources[args.host] if args.host else source_repository()
             print(bootstrap_command(repository,
-                args.ref if args.ref is not None else 'main', args.prefix, args.bin_dir, args.dry_run,
+                args.ref if args.ref is not None else RELEASE_REF, args.prefix, args.bin_dir, args.dry_run,
                 args.shell or ('powershell' if os.name == 'nt' else 'posix'),
                 args.chat_language, args.documentation_language, args.non_interactive))
             return 0

@@ -53,7 +53,7 @@ class InitializationTests(unittest.TestCase):
         result = self.cli('inspect')
         self.assertEqual(result['answers']['name'], 'Saved Name')
         self.assertNotIn('name', [q['key'] for q in result['questions']])
-        self.assertEqual({p.name for p in self.target.iterdir()}, {'PROJECT_CONFIG.md', '.gitignore'})
+        self.assertEqual({p.name for p in self.target.iterdir()}, {'PROJECT_CONFIG.md', '.gitignore', '.agents-monitor-recovery'})
         config = (self.target / 'PROJECT_CONFIG.md').read_text()
         self.assertIn('SPDX-License-Identifier: MIT', config)
         self.assertIn('Permission is hereby granted, free of charge', config)

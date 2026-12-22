@@ -36,12 +36,16 @@ agents-monitor guardian --workspace /path/to/project configure-monitor --input /
 agents-monitor guardian --workspace /path/to/project save-work --input /private/path/resume-record.json
 agents-monitor guardian --workspace /path/to/project refresh-quota
 agents-monitor guardian --workspace /path/to/project inspect-monitor
-agents-monitor guardian --workspace /path/to/project watch-monitor
+agents-monitor doctor /path/to/project
+agents-monitor supervision start --target /path/to/project
+agents-monitor supervision status --target /path/to/project
 ```
 
 The installed snapshot contains the full reference guides and policy examples under `docs/` and `examples/guardian/`. Use `agents-monitor guardian --help` to inspect supported commands. On Windows, use the installed `%LOCALAPPDATA%\agents-monitor\bin\agents-monitor.cmd` path if the command is not on PATH. Private bindings and runtime state belong outside tracked project documents.
 
-`watch-monitor` is a foreground process. Run it in a separate host-managed terminal or supported persistent execution session and retain its execution handle. Do not block the conversation indefinitely, detach an untracked process, invent a daemon or claim startup success before observing it. If the host cannot keep the watcher running, explain that launch is pending and provide the confirmed command for a separate terminal. `--ticks N` performs a bounded operational check; completion of that check does not establish a continuously running watcher.
+The installed `supervision start/status/stop` commands own a persistent monitor with a kernel lock, process token, heartbeat and log. Saved `enabled` consent permits startup; an explicitly accepted session offer uses `--session-consent` without saving permanent consent. Stop a session-consented watcher when that session ends. Report a running watcher only after a fresh observed heartbeat. Inspect missing prerequisites and stale/failed state with `doctor` and `status`. See the `docs/project-operations.md` operations guide in the installed toolkit documentation for process lifecycle and recovery.
+
+The legacy `guardian watch-monitor` command remains foreground-only. Reconcile independently launched watchers before starting a managed owner; the managed commands do not adopt them. Neither management method supervises an ordinary interactive client automatically.
 
 The guardian is a controller/launcher workflow, not an independently running model daemon. Configure authorized routing and register/reserve assignments before using `guardian launch`; diagnosis and recovery model work require their existing bounded allowances. The watcher only observes and gates through the documented integrations. An external quota source must supply real fresh observations; a missing feed is not available quota. Only launches owned by the guardian receive its execution enforcement; opening an ordinary Claude/Codex session does not adopt it.
 

@@ -12,8 +12,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import uuid
 from urllib.parse import urlsplit
+
+try:
+    from .file_transactions import replace_file
+    from .toolkit_version import VERSION, COMPATIBILITY_VERSION, RELEASE_REF
+except ImportError:
+    from file_transactions import replace_file
+    from toolkit_version import VERSION, COMPATIBILITY_VERSION, RELEASE_REF
 
 ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ('agents', 'templates', 'rules', 'scripts', 'src', 'docs', 'examples')
@@ -77,7 +83,7 @@ def source_repository(root=ROOT):
     return DEFAULT_REPOSITORY
 
 
-def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bin_dir=None,
+def bootstrap_command(repository=DEFAULT_REPOSITORY, ref=RELEASE_REF, prefix=None, bin_dir=None,
                       dry_run=False, shell='posix', chat_language=None, documentation_language=None,
                       non_interactive=False):
     """Print-safe, standalone download/install command; rendering performs no I/O."""
@@ -145,7 +151,7 @@ def collect(root):
         require(folder.is_dir() and not folder.is_symlink(), 'Missing toolkit directory: ' + directory)
         for path in sorted(folder.rglob('*')):
             relative = path.relative_to(root)
-            if '__pycache__' in relative.parts or path.suffix in {'.pyc', '.pyo'}:
+            if any(part in {'__pycache__', '.agents-monitor-recovery'} for part in relative.parts) or path.suffix in {'.pyc', '.pyo'}:
                 continue
             require(not path.is_symlink(), 'Toolkit payload cannot contain symlinks: ' + str(relative))
             if path.is_file():
@@ -177,6 +183,9 @@ def describe(root=ROOT, files=None):
         require(isinstance(record, dict) and type(record.get('schema_version')) is int and
                 record.get('schema_version') == 1 and record.get('files') == file_hashes and
                 record.get('content_sha256') == digest, 'Installed toolkit snapshot has changed or is incomplete')
+        require(record.get('version', VERSION) == VERSION and
+                record.get('compatibility_version', COMPATIBILITY_VERSION) == COMPATIBILITY_VERSION,
+                'Installed toolkit release metadata differs from its implementation')
         return record
     revision = None
     if (root / '.git').exists():
@@ -185,27 +194,14 @@ def describe(root=ROOT, files=None):
         if result.returncode == 0:
             revision = result.stdout.strip()
     return dict(schema_version=1, content_sha256=digest, source_revision=revision,
+                version=VERSION, compatibility_version=COMPATIBILITY_VERSION,
                 source_repository=source_repository(root), repository_sources=repository_sources(root), files=file_hashes)
 
 
-def replace_file(path, content, previous=None, executable=False):
-    """Replace only the exact preflighted file; unrelated edits remain untouched."""
-    require(not path.is_symlink(), 'Destination cannot use symlinks: ' + str(path))
-    current = path.read_bytes() if path.exists() else None
-    require(current == previous, 'Destination changed during installation: ' + str(path))
-    temporary = path.with_name('.' + path.name + '.' + uuid.uuid4().hex)
-    try:
-        with temporary.open('xb') as stream:
-            stream.write(content)
-        if executable:
-            temporary.chmod(0o755)
-        temporary.replace(path)
-    finally:
-        if temporary.exists():
-            temporary.unlink()
-
-
 def defaults():
+    if os.environ.get('AGENTS_MONITOR_DATA_DIR'):
+        prefix = Path(os.environ['AGENTS_MONITOR_DATA_DIR']).expanduser().absolute()
+        return prefix, prefix / 'bin'
     if os.name == 'nt':
         prefix = Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))) / 'agents-monitor'
         return prefix, prefix / 'bin'
@@ -260,6 +256,7 @@ def install(prefix=None, bin_dir=None, dry_run=False, source=ROOT):
         require(describe(snapshot)['content_sha256'] == version, 'Existing snapshot differs from its version')
     result = dict(status='planned' if dry_run else 'installed', command=str(launcher), prefix=str(prefix),
                   snapshot=str(snapshot), content_sha256=version, source_revision=description['source_revision'],
+                  version=description.get('version'), compatibility_version=description.get('compatibility_version'),
                   path_directory=str(bin_dir), python=sys.executable,
                   monitor_started=False, model_calls=0)
     if dry_run:

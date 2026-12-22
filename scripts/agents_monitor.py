@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import runpy
+import sqlite3
 import sys
 
 import initialize_project as bootstrap
@@ -61,7 +62,7 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
     # before nested merges can inspect them.
     bootstrap.validate_answers({key: value for key, value in answers.items() if key not in languages.KEYS})
     description = describe()
-    toolkit = {key: description[key] for key in ('content_sha256', 'source_revision')}
+    toolkit = {key: description[key] for key in ('content_sha256', 'source_revision', 'version', 'compatibility_version') if key in description}
     record_path, previous_record = project_record(root, toolkit)
     if answers_file is not None:
         patch = bootstrap.load_json(answers_file.read_text(encoding='utf-8'))
@@ -179,15 +180,51 @@ def main():
     command.add_argument('provider', choices=('codex', 'claude'))
     command.add_argument('--target', type=Path, default=Path.cwd())
     command.add_argument('--dry-run', action='store_true', help='Preview the native command and initial prompt without starting a session')
+    for name in ('doctor', 'status'):
+        command = sub.add_parser(name, help='Inspect project prerequisites and observed supervision without starting models')
+        command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
+    command = sub.add_parser('supervision', help='Own and inspect a persistent monitor process; no model calls')
+    command.add_argument('action', choices=('start', 'status', 'stop'))
+    command.add_argument('--target', type=Path, default=Path.cwd())
+    command.add_argument('--session-consent', action='store_true', help='Explicitly accepted supervision for this session; does not save project consent')
+    command = sub.add_parser('export-config', help='Export portable preferences without authority or machine/account bindings')
+    command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
+    command.add_argument('--output', type=Path, required=True)
+    command.add_argument('--dry-run', action='store_true')
+    command = sub.add_parser('import-config', help='Initialize using a portable profile; existing configuration is preserved')
+    command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
+    command.add_argument('--input', type=Path, required=True)
+    command.add_argument('--dry-run', action='store_true')
+    command = sub.add_parser('recovery', help='List retained replacements or restore a reviewed original without discarding current edits')
+    command.add_argument('action', choices=('list', 'restore'))
+    command.add_argument('--target', type=Path, default=Path.cwd())
+    command.add_argument('--entry', help='Exact manifest path returned by recovery list')
+    command.add_argument('--dry-run', action='store_true')
     sub.add_parser('guardian', help='Forward arguments to the installed guardian CLI')
     args = parser.parse_args(argv)
     try:
         require(sys.version_info >= (3, 11), 'Python 3.11 or later is required')
         if args.version:
             description = describe()
-            print(json.dumps({key: description[key] for key in ('content_sha256', 'source_revision')}, indent=2))
+            print(json.dumps({key: description[key] for key in ('version', 'compatibility_version', 'content_sha256', 'source_revision') if key in description}, indent=2))
             return 0
-        if args.command == 'start':
+        if args.command in {'doctor', 'status', 'supervision'}:
+            from project_operations import doctor, status, supervise
+            root = consuming_root(args.target)
+            if args.command == 'supervision':
+                result = supervise(root, args.action, args.session_consent)
+            else:
+                result = doctor(root) if args.command == 'doctor' else status(root)
+        elif args.command == 'recovery':
+            from project_recovery import recover
+            result = recover(consuming_root(args.target), args.action, args.entry, args.dry_run)
+        elif args.command == 'export-config':
+            from project_profiles import export_config
+            result = export_config(consuming_root(args.target), args.output.expanduser().absolute(), args.dry_run)
+        elif args.command == 'import-config':
+            from project_profiles import import_config
+            result = import_config(consuming_root(args.target), args.input.expanduser().absolute(), initialize, args.dry_run)
+        elif args.command == 'start':
             from project_start import start
             return start(args.provider, consuming_root(args.target), args.dry_run)
         elif args.command == 'update':
@@ -201,8 +238,8 @@ def main():
             parser.print_help()
             return 0
         print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 2 if result['status'] in {'needs_answers', 'needs_reconciliation'} else 0
-    except (OSError, ValueError) as error:
+        return 2 if result['status'] in {'needs_answers', 'needs_reconciliation', 'needs_attention'} else 0
+    except (OSError, ValueError, sqlite3.Error) as error:
         print(json.dumps(dict(status='error', message=str(error))), file=sys.stderr)
         return 1
     except KeyboardInterrupt:

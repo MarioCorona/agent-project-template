@@ -1,0 +1,66 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
+# Runtime Capabilities and Validation Evidence
+
+This index distinguishes implemented features, simulated checks and recorded live trials. Historical durations describe individual trials, not performance guarantees.
+
+
+Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. The shared installation includes the guardian engine through `agents-monitor guardian`; initialization does not enable supervision in a consuming project. Project-specific configuration and explicit execution remain required.
+
+The [runtime planning guide](docs/guardian-routing.md) covers project-specific profiles, per-task selection, bounded escalation, and optional guardian adapters. Planning and rendering definitions do not launch models or alter shared runtime settings.
+
+The [launcher guide](docs/guardian-launcher.md) covers explicit CLI execution, process heartbeats, timeouts, cancellation, and observed settings. `launch` can invoke paid models; it requires a reserved plan and project instructions. Automated tests use fake executables without model calls. The launcher is a foreground process supervisor; automatic guardian diagnosis and crash recovery remain future work. The guardian runs on Linux and Windows through a single compatibility module (`src/guardian/compat.py`). The [bounded Claude exec trial harness](docs/claude-exec-preflight.md) has two [live Windows records](docs/claude-exec-live-validation.md): the first was interrupted because workspace trust discarded the fixture's write permissions, which led to command-line write rules and MCP isolation in the launcher; the second completed in 42.9 seconds and was independently accepted. Live Codex execution on Windows is not yet recorded. Two [Linux Claude host attempts](docs/claude-host-live-validation.md) reached their deadlines: the first during sandbox-blocked API retries, the second after model/tool work and report creation outside the sandbox. Cooperative SIGINT interruption is confirmed during productive work; successful host completion remains pending. The accepted [Claude Code host bridge design](docs/design/claude-host-bridge-proposal.md) is implemented through increment 2 as the [Claude stream host adapter](docs/claude-host-adapter.md) behind `launch --transport host`: documented stream observation, SIGINT turn interruption on POSIX, compaction and rate-limit observation, fail-closed configuration checks. Fake-server coverage plus interrupted live attempts on Windows and Linux; successful host completion remains pending.
+
+Declare final output reports with `launch --evidence <workspace-relative-path>`. The launcher attaches their hashes to the terminal handoff; the coordinator must inspect the report, explicitly confirm evidence, and accept all assignment criteria. Process success never automatically accepts a handoff or approves a design.
+
+The [quota/context monitor](docs/guardian-monitor.md) implements the [shared checkpoint design](docs/design/guardian-quota-checkpoint-proposal.md): account-wide observations, admission gates, a context hook, resumable state in both instruction entry points, and explicitly authorized commit/push preservation. It is opt-in per project; configure its shared registry and run the foreground watcher. The initializer installs no service, and context measurement needs a consuming-host adapter.
+
+Optional [context compaction](docs/guardian-compaction.md) requests 70% occupied context for the coordinator and 75% for specialists, with checkpoint at 80%. Its host protocol preserves handoffs, bounds attempts, and checks reclaimed space without resetting work budgets. Native settings remain requested until the host confirms the event and revalidates sources. An opt-in [fresh-context recovery](docs/guardian-context-recovery.md) can recover interrupted Codex specialists when context telemetry is optional: one counted recovery, a fresh conversation, unchanged work budgets, and a maximum 60-second deadline. One [native recovery trial](docs/codex-recovery-live-validation.md) completed in 55.498 seconds after a deterministic source interruption and verified local checkpoint push.
+
+The [simulated lifecycle validation](docs/guardian-lifecycle-validation.md) connects task execution, quota/context interruption, checkpoint commit/push, and fresh-process continuation using fake models and real local Git remotes. It verifies that findings and budgets survive recovery; it makes no model calls.
+
+An opt-in [Codex App Server host adapter](docs/codex-host-adapter.md) adds native thread/turn events, bounded interruption, and explicit host-driven compaction to the counted launcher. It has fake-server coverage and one [authenticated App Server smoke validation](docs/codex-host-live-validation.md); independent full-context metering remains unverified. An opt-in [versioned native source](docs/codex-native-context.md) integrates Codex 0.179.0 active-context reports while keeping their precision limits explicit. An opt-in [automatic compaction cycle](docs/codex-automatic-compaction.md) now connects trusted host boundary measurements, semantic revalidation, and bounded same-thread continuation; its end-to-end validation uses simulated hosts.
+
+## Generated Project Layout
+
+At the project root:
+
+- `AGENTS.md`
+- `PROJECT_CONFIG.md`
+- `.agents-monitor.json`: exact toolkit snapshot record when using the installed initializer.
+- `README.md`
+- `docs/`
+- `src/`: application source code.
+- `test/`: project tests.
+
+The [mutation-testing review guide](docs/mutation-testing.md) describes the diagnostic-only mutation-tester role, critical-code review gate, isolation, project profiles and compatibility with existing routing policies.
+
+Selected tool adapters are installed under root `.codex/agents/` and/or `.claude/agents/` after runtime configuration. Both providers are supported; installation preserves existing project settings.
+
+Inside `docs/design/`:
+
+- `requirements.md`: elicited requirements, owned by `requirements-analyst`.
+- `HLD.md`: overall design.
+- `lld/`: detailed designs named `LLD-01-<name>.md`.
+- `adr/`: decision records named `ADR-001-<decision>.md`.
+
+Inside `docs/audits/`:
+
+- Reports named `AUDIT-001-<scope>.md`.
+
+Inside `docs/agents/`:
+
+- Shared workflow, nine specialist role instructions, and runtime policy copied from `agents/`.
+
+The local `docs/design/lld/LLD-TEMPLATE.md` is a reusable template, not an actual design record. Shared documentation rules are copied to `docs/documentation-rules.md`.
+
+The testing guide is generated at `docs/testing/README.md`. Projects using `CLAUDE.md` receive a thin reference to the shared instructions. See the [reference adaptation notes](examples/reference-adaptation.md) for retained practices, corrected inconsistencies, and runtime-validation limits.
+
+Create individual LLDs, ADRs, and audit reports when needed. Example filenames are not real project records. See the [documentation rules](rules/documentation.md) for naming and traceability.
+
+The [Codex host preflight](docs/codex-host-preflight.md) checks native authentication/quota without creating threads or model turns. An isolated trial can be prepared without models; live execution requires explicit opt-in and a separately authorized usage bound.
+
+An [isolated native compaction trial](docs/codex-compaction-live-validation.md) completed successfully without a new work turn. It preserved the source fixture and durable handoff. A subsequent [semantic retention trial](docs/codex-semantic-live-validation.md) recovered four original facts in one 8.418-second turn without observed retrieval. A later [native context reporting trial](docs/codex-native-context-live-validation.md) verified the optional 0.179.0 source in one 45.309-second launch. Independent full-context measurement, verified space recovery, and production continuation remain pending.

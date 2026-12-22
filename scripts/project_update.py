@@ -74,7 +74,7 @@ def update(root, dry_run=False, from_snapshot=None, keep=()):
     answers, _ = bootstrap.read_configuration(root)
     missing = bootstrap.missing_answers(answers)
     description = describe()
-    toolkit = {key: description[key] for key in ('content_sha256', 'source_revision')}
+    toolkit = {key: description[key] for key in ('content_sha256', 'source_revision', 'version', 'compatibility_version') if key in description}
     report = dict(target=str(root), dry_run=dry_run, from_toolkit=record['toolkit'], to_toolkit=toolkit,
                   model_calls=0, monitor_started=False, configuration='preserved', files=[], conflicts=[])
     if missing:
@@ -170,10 +170,7 @@ def update(root, dry_run=False, from_snapshot=None, keep=()):
                 continue
             path = bootstrap.safe_path(root, name)
             path.parent.mkdir(parents=True, exist_ok=True)
-            mode = path.stat().st_mode & 0o777 if path.exists() else None
             replace_file(path, body, previous.get(name))
-            if mode is not None:
-                path.chmod(mode)
         require(read_file(root, 'PROJECT_CONFIG.md') == config_bytes, 'Configuration changed during migration')
         bootstrap.validate(root, root / 'docs/agents', project=True, providers=bootstrap.adapter_tools(answers))
         if RECORD in changes:

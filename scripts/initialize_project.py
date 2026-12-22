@@ -13,17 +13,17 @@ try:
     from .validate_adapters import ROLES, validate
     from . import project_languages as languages
     from .toolkit_distribution import replace_file
+    from .project_configuration import START, END, load_json, unique_object, managed_answers
 except ImportError:
     from validate_adapters import ROLES, validate
     import project_languages as languages
     from toolkit_distribution import replace_file
+    from project_configuration import START, END, load_json, unique_object, managed_answers
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, 'reconfigure'):  # Windows consoles cannot encode every path character seen in reports.
         stream.reconfigure(errors='backslashreplace')
-START = '<!-- agent-project-config:start -->'
-END = '<!-- agent-project-config:end -->'
 QUESTIONS = {
     **languages.QUESTIONS,
     'name': 'What is the project name?',
@@ -61,19 +61,6 @@ def fail(message):
     raise ValueError(message)
 
 
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            fail(f'Duplicate JSON key: {key}')
-        result[key] = value
-    return result
-
-
-def load_json(text):
-    return json.loads(text, object_pairs_hook=unique_object)
-
-
 def safe_path(root, relative):
     """Reject symlinked destinations, including directory ancestors."""
     current = root
@@ -107,18 +94,7 @@ def read_configuration(root):
                     fail(f'Duplicate legacy configuration field: {key}')
                 answers[key] = match[2].strip()
         return answers, text
-    if text.count(START) != 1 or text.count(END) != 1:
-        fail('Configuration must contain exactly one managed block')
-    block = text.split(START, 1)[1].split(END, 1)[0].strip()
-    match = re.fullmatch(r'```json\s*\n(.*?)\n```', block, re.DOTALL)
-    if not match:
-        fail('Invalid managed configuration JSON block')
-    data = load_json(match[1])
-    if (not isinstance(data, dict) or set(data) != {'schema_version', 'answers'}
-            or type(data.get('schema_version')) is not int or data['schema_version'] != 1
-            or not isinstance(data.get('answers'), dict)):
-        fail('Unsupported configuration schema; expected schema_version 1 and answers object')
-    return data['answers'], text
+    return managed_answers(text), text
 
 
 def validate_answers(answers):
@@ -290,6 +266,7 @@ def render_files(answers):
     tools = answers['native_tools']
     if tools:
         files['scripts/start_agent.py'] = (REPOSITORY / 'scripts/project_start.py').read_text(encoding='utf-8')
+        files['scripts/project_configuration.py'] = (REPOSITORY / 'scripts/project_configuration.py').read_text(encoding='utf-8')
     for provider in tools:
         files[f'start-{provider}.cmd'] = (
             '@echo off\r\n'
@@ -331,6 +308,8 @@ def plan_gitignore(root, generated=()):
     names = set(generated) | {'PROJECT_CONFIG.md', '.agents-monitor.json', '.agent-runtime/'}
     additions = [('/' + name).encode('utf-8') for name in sorted(names)
                  if ('/' + name).encode('utf-8') not in patterns]
+    if b'.agents-monitor-recovery/' not in patterns:
+        additions.append(b'.agents-monitor-recovery/')
     if additions:
         newline = b'\r\n' if b'\r\n' in content else b'\n'
         if previous is None:

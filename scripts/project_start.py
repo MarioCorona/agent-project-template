@@ -10,6 +10,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+try:
+    from .project_configuration import managed_answers
+except ImportError:
+    from project_configuration import managed_answers
+
 PROMPT = (
     'Read AGENTS.md and PROJECT_CONFIG.md before acting; for Claude also read CLAUDE.md. '
     'Follow the saved chat and documentation languages independently. '
@@ -30,24 +35,8 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def unique(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result, 'Duplicate project configuration key: ' + key)
-        result[key] = value
-    return result
-
-
 def read_answers(root):
-    text = (root / 'PROJECT_CONFIG.md').read_text(encoding='utf-8')
-    start, end = '<!-- agent-project-config:start -->', '<!-- agent-project-config:end -->'
-    require(text.count(start) == text.count(end) == 1, 'Expected one managed project configuration block')
-    block = text.split(start, 1)[1].split(end, 1)[0].strip()
-    require(block.startswith('```json\n') and block.endswith('\n```'), 'Invalid managed project configuration')
-    record = json.loads(block[len('```json\n'):-len('\n```')], object_pairs_hook=unique)
-    require(isinstance(record, dict) and type(record.get('schema_version')) is int and
-            record['schema_version'] == 1 and isinstance(record.get('answers'), dict), 'Unsupported project configuration')
-    return record['answers']
+    return managed_answers((root / 'PROJECT_CONFIG.md').read_text(encoding='utf-8'))
 
 
 def project_root(target, provider):
@@ -100,12 +89,13 @@ def startup_prompt(root):
         'Only after explicit consent, check the execution policy, controller ledger, monitor binding, '
         'current quota/context sources, and already running watchers. Ask for missing settings without '
         'inventing account paths, thresholds, Git authority, delegation or paid model allowances. '
-        'Use the documented guardian init/configure-monitor/inspect-monitor/watch-monitor workflow when ready, '
-        'keeping the foreground watcher in a separate host-managed terminal or supported execution session. '
+        'Use agents-monitor doctor and agents-monitor status to inspect prerequisites and observed state. '
+        'Use guardian init/configure-monitor for missing explicit settings, then agents-monitor supervision start '
+        '(with --session-consent only for an explicitly accepted session offer). Check supervision status afterwards. '
         'Never claim a running watcher from a preference or configured binding alone. The guardian is a '
         'controller/launcher workflow, not a separate model daemon; only registered launches are enforced. '
         'The current interactive client is not automatically adopted by the guardian. '
-        'If prerequisites or a supported persistent terminal are unavailable, report setup pending rather '
+        'If prerequisites or the installed process host are unavailable, report setup pending rather '
         'than claiming either component is running. After a no/later answer, continue the next otherwise authorized project step.'
     )
     return PROMPT + instructions

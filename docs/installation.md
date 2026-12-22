@@ -16,24 +16,24 @@ The toolkit provides a user-local installer and the `agents-monitor init` comman
 On Linux/macOS or a POSIX shell, copy this single command into the destination machine:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","main","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.0.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 For Windows Command Prompt (CMD, including Cmder's default CMD shell), use `python` with double quotes around the program. CMD does not treat single quotes as argument delimiters:
 
 ```bat
-python -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','main','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+python -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','release/v1.0.0','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
 ```
 
 For Windows PowerShell, use the Python launcher:
 
 ```powershell
-py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','main','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','release/v1.0.0','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
 ```
 
 Prerequisites are Python 3.11+, Git, and HTTPS access to `https://github.com/MarioCorona/agent-project-template.git`. The default download uses the public domain and does not require Meshnet or SSH configuration. If the repository requires authentication, the destination machine still needs authorized Git credentials; a public server domain does not itself grant anonymous repository access. The bootstrap does not publish the repository, copy credentials, change transport verification settings, or install system prerequisites.
 
-The command creates a temporary directory, shallow-clones `main`, runs the existing user-local installer with the same Python interpreter, and cleans up the download. Both clone and install have individual 120-second subprocess deadlines and no automatic retry. A failed download prevents installation; an installer failure retains existing user commands and earlier installed snapshots. The standalone command works without a pre-existing checkout and leaves its independent installed snapshot after the temporary clone is removed.
+The command creates a temporary directory, shallow-clones the stable `release/v1.0.0` ref, runs the existing user-local installer with the same Python interpreter, and cleans up the download. Both clone and install have individual 120-second subprocess deadlines and no automatic retry. A failed download prevents installation; an installer failure retains existing user commands and earlier installed snapshots. The standalone command works without a pre-existing checkout and leaves its independent installed snapshot after the temporary clone is removed.
 
 The local installer prints the command path and exact source revision. Existing `PATH` behavior remains unchanged; use the reported absolute command path if the launcher directory is not already available. Repeating the bootstrap installs the current selected version while preserving previous snapshots and existing consuming-project pins. It starts no model, monitor or consuming-project initialization.
 
@@ -161,7 +161,7 @@ In Windows CMD/Cmder, from the project directory:
 "%LOCALAPPDATA%\agents-monitor\bin\agents-monitor.cmd" update .
 ```
 
-The command preserves `PROJECT_CONFIG.md` byte for byte, including confirmed answers, languages, deferred decisions and surrounding notes. It never changes application source, tests, the application license, runtime bindings or the Git index. It makes no model call, starts no monitor, and runs no configured project verification commands. Existing supervision is not rebound or restarted. `doctor` remains unimplemented.
+The command preserves `PROJECT_CONFIG.md` byte for byte, including confirmed answers, languages, deferred decisions and surrounding notes. It never changes application source, tests, the application license, runtime bindings or the Git index. It makes no model call, starts no monitor, and runs no configured project verification commands. Existing supervision is not rebound or restarted. Use `agents-monitor doctor .` and `agents-monitor status .` to inspect prerequisites and observed supervision without starting models or creating a ledger.
 
 New initializations record expected generated-file hashes in `.agents-monitor.json`. Update compares each current file against that baseline and the newly rendered file using the saved configuration:
 
@@ -204,7 +204,7 @@ start-codex.cmd
 start-claude.cmd
 ```
 
-In PowerShell use `./start-codex.cmd` or `./start-claude.cmd`. These shortcuts require the Windows Python launcher (`py -3`). They locate their project from the shortcut path, so they also work when the project is moved or opened from another directory. The Python startup script is self-contained and does not import the shared toolkit.
+In PowerShell use `./start-codex.cmd` or `./start-claude.cmd`. These shortcuts require the Windows Python launcher (`py -3`). They locate their project from the shortcut path, so they also work when the project is moved or opened from another directory. The portable startup script and its adjacent `project_configuration.py` parser do not import the shared toolkit. Keep both generated files together.
 
 The installed command works across platforms:
 
@@ -229,7 +229,7 @@ The LLM asks the supervision question in the saved chat language after loading p
 | `enabled` | Reuse consent and check prerequisites before launching supported supervision |
 | `disabled` | Continue without the offer or launch until the user changes the choice |
 
-The generated [supervision startup guide](supervision-startup.md) explains preflight, explicit account/policy configuration, existing watcher checks, foreground execution and honest status reporting. Consent does not grant Git, model, delegation or additional runtime authority. Missing settings remain pending, and an unsupported persistent execution host requires a separate terminal rather than an invented background service. The guardian is a controller/launcher workflow, not a second autonomous model daemon; the already open native client is not automatically adopted. Only registered launches receive guardian enforcement. No/later permits the next otherwise authorized task to continue. This behavior is delivered through instructions to the LLM; the Python starter itself never launches monitoring.
+The generated [supervision startup guide](supervision-startup.md) explains preflight, explicit account/policy configuration and honest status reporting. The [operations guide](project-operations.md) documents managed watcher commands, recovery and troubleshooting. Consent does not grant Git, model, delegation or additional runtime authority. Missing settings remain pending, and the installed `supervision start/status/stop` commands own a persistent watcher with an identity, heartbeat, log and cooperative stop request. The guardian is a controller/launcher workflow, not a second autonomous model daemon; the already open native client is not automatically adopted. Only registered launches receive guardian enforcement. No/later permits the next otherwise authorized task to continue. This behavior is delivered through instructions to the LLM; the Python starter itself never launches monitoring.
 
 Both clients document an initial prompt argument for interactive sessions: [Codex CLI reference](https://developers.openai.com/codex/cli/reference/) and [Claude CLI reference](https://code.claude.com/docs/en/cli-reference). These entry points use that supported mechanism. Opening the bare provider command or an IDE window does not execute the toolkit launcher; use the project shortcut or `agents-monitor start` to submit the automatic first turn. No global aliases, shell profiles or hook settings are changed. Claude's documented [SessionStart initialUserMessage](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) applies to other specified surfaces and is not used to promise an automatic first turn in the interactive terminal.
 
@@ -251,7 +251,7 @@ Arguments after `guardian` pass to the installed CLI. This retains its existing 
 | --- | --- |
 | `0` | Installation, preview or reconciled initialization completed |
 | `1` | Invalid input, conflicting version, unsafe destination or operation error |
-| `2` | Initialization needs answers or preserved files need reconciliation |
+| `2` | Missing answers, reconciliation required, or doctor reports attention needed |
 
 Standalone-bootstrap tests also exercise real local Git downloads, branch/tag selection, quoted installation paths, failed downloads, preserved existing commands, download cleanup and installer dry runs. POSIX commands execute through a real shell; PowerShell payload quoting is checked separately when that shell is unavailable. The CMD test runs through `cmd.exe` on Windows, including delayed expansion and literal environment-variable syntax in paths; elsewhere it executes the exact generated Python payload without claiming native CMD validation.
 
@@ -263,3 +263,13 @@ python3 -m unittest discover -s test -p test_remote_installation.py -v
 python3 scripts/validate_adapters.py
 python3 -m unittest discover -s test -v
 ```
+
+## Portable Preferences and Releases
+
+Use `agents-monitor export-config . --output /private/path/preferences.json` before moving to another machine. Install the toolkit there, clone the application and run `agents-monitor import-config . --input /private/path/preferences.json`. Both commands support `--dry-run`; import refuses to replace existing saved configuration. The profile includes confirmed identity, languages, tool/runtime choices and verification descriptions. It excludes approval policies, Git/delegation/cost authority, account bindings, monitor/compaction state and supervision consent. Review prose for private information before sharing it. Missing authority remains pending on the destination.
+
+`agents-monitor --version` reports the human release, compatibility generation and exact immutable content hash. Stable bootstrap commands select `release/v1.0.0`; use `--print-command --ref main` explicitly for development. Project migration always remains explicit, even for documentation-only hash changes. See [release policy](releases.md).
+
+`AGENTS_MONITOR_DATA_DIR` selects a separate user-data prefix and its `bin` directory when explicit installation paths are absent. Tests and validation use temporary values instead of changing a user's home or consulting their real installation. Explicit `--prefix` and `--bin-dir` remain available.
+
+Retained file replacements are stored in `.agents-monitor-recovery/` beside their destination. The generated `.gitignore` ignores this name at every depth. Storage must support hard links; unsupported filesystems fail safely and retain the displaced original. Recovery data can contain private configuration; do not publish it. Use the [recovery commands](project-operations.md#recover-file-replacements) before manually cleaning it up.

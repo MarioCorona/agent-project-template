@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.export_public import audit, policy, prepare, publish
+from scripts.export_public import audit, policy, prepare, publish, validate_prepared
 import fakes  # Keep temporary Git repositories independent of user settings.
 
 
@@ -34,10 +34,19 @@ class PublicExportTests(unittest.TestCase):
         self.policy_file = self.source / '.gitea/public-export.json'
         self.policy_file.write_text(json.dumps(self.config))
         (self.source / '.gitea/private.txt').write_text('private.example\n')
+        (self.source / 'nested/.agents-monitor-recovery').mkdir(parents=True)
+        (self.source / 'nested/.agents-monitor-recovery/private.txt').write_text('private.example\n')
         (self.source / '.gitignore').write_text('/.agent-runtime/\n')
         (self.source / 'README.md').write_text('Install from https://private.example/team/repo.git\n')
         (self.source / 'run.py').write_text('print("public behavior")\n')
         (self.source / 'run.py').chmod(0o755)
+        (self.source / 'test').mkdir()
+        (self.source / 'test/test_behavior.py').write_text(
+            'import unittest\nclass Behavior(unittest.TestCase):\n'
+            '    def test_behavior(self):\n        self.assertTrue(True)\n')
+        (self.source / 'scripts').mkdir()
+        for name in ('render_host_docs.py', 'validate_adapters.py', 'validate_licenses.py'):
+            (self.source / 'scripts' / name).write_text('raise SystemExit(0)\n')
         self.git(self.source, 'add', '.')
         self.git(self.source, 'update-index', '--chmod=+x', 'run.py')
         self.commit('feat(core): add initial behavior', 'Use https://private.example/team/repo.git for distribution.')
@@ -77,12 +86,14 @@ class PublicExportTests(unittest.TestCase):
             new_identity = self.git(public, 'show', '-s', '--format=%an <%ae> %at %cn <%ce> %ct', new)
             self.assertEqual(old_identity, new_identity)
             self.assertNotIn(b'.gitea', self.git(public, 'ls-tree', '-r', '--name-only', new))
+            self.assertNotIn(b'.agents-monitor-recovery', self.git(public, 'ls-tree', '-r', '--name-only', new))
             self.assertNotIn(b'private.example', self.git(public, 'show', new + ':README.md'))
             self.assertNotIn(b'private.example', self.git(public, 'show', '-s', '--format=%B', new))
         self.assertIn(b'100755 blob', self.git(public, 'ls-tree', 'main', 'run.py'))
         for oid in self.git(public, 'cat-file', '--batch-all-objects', '--batch-check=%(objectname)').decode().splitlines():
             kind = self.git(public, 'cat-file', '-t', oid).decode().strip()
             self.assertNotIn(b'private.example', self.git(public, 'cat-file', kind, oid))
+        self.assertEqual(validate_prepared(self.source, self.output)['status'], 'validated')
         result = publish(self.source, self.output)
         self.assertEqual(result['status'], 'published_verified')
         clone = self.base / 'public clone'
@@ -95,6 +106,7 @@ class PublicExportTests(unittest.TestCase):
         first = prepare(self.source, self.output)
         second = prepare(self.source, self.base / 'second')
         self.assertEqual(first['public_refs'], second['public_refs'])
+        validate_prepared(self.source, self.output)
         publish(self.source, self.output)
         previous = self.head(self.destination)
         (self.source / 'run.py').write_text('print("next public behavior")\n')
@@ -105,10 +117,12 @@ class PublicExportTests(unittest.TestCase):
         result = prepare(self.source, third)
         self.assertEqual(set(result['public_refs']), {'refs/heads/main'})
         self.git(third / 'public.git', 'merge-base', '--is-ancestor', previous, result['public_refs']['refs/heads/main'])
+        validate_prepared(self.source, third)
         publish(self.source, third)
 
     def test_destination_changes_after_preparation_block_publication(self):
         prepare(self.source, self.output)
+        validate_prepared(self.source, self.output)
         (self.source / 'run.py').write_text('print("concurrent work")\n')
         self.git(self.source, 'add', 'run.py')
         self.commit('feat(core): record concurrent work')
@@ -162,3 +176,68 @@ class PublicExportTests(unittest.TestCase):
         self.policy_file.write_text(json.dumps(self.config))
         with self.assertRaisesRegex(ValueError, 'must be excluded'):
             policy(self.source)
+
+    def test_unvalidated_and_failed_exports_cannot_publish(self):
+        prepare(self.source, self.output)
+        with self.assertRaisesRegex(ValueError, 'Validate the prepared'):
+            publish(self.source, self.output)
+        (self.source / 'scripts/validate_licenses.py').write_text('raise SystemExit(1)\n')
+        self.git(self.source, 'add', '.')
+        self.commit('test(core): fail the license gate')
+        failed = self.base / 'failed'
+        prepare(self.source, failed)
+        self.assertEqual(validate_prepared(self.source, failed)['status'], 'validation_failed')
+        with self.assertRaisesRegex(ValueError, 'failed validation'):
+            publish(self.source, failed)
+
+    def test_stale_validation_identity_blocks_publication(self):
+        prepare(self.source, self.output)
+        validate_prepared(self.source, self.output)
+        path = self.output / 'validation.json'
+        report = json.loads(path.read_text())
+        report['identity'] = '0' * 64
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, 'stale or failed validation'):
+            publish(self.source, self.output)
+
+    def test_publication_reconciles_push_completed_before_receipt(self):
+        prepare(self.source, self.output)
+        validate_prepared(self.source, self.output)
+        publish(self.source, self.output)
+        path = self.output / 'manifest.json'
+        manifest = json.loads(path.read_text())
+        manifest['phase'] = 'publishing'
+        path.write_text(json.dumps(manifest))
+        self.assertTrue(publish(self.source, self.output)['reconciled'])
+
+    def test_changed_tip_cannot_remove_mandatory_static_checks(self):
+        (self.source / 'scripts/validate_licenses.py').unlink()
+        self.git(self.source, 'add', '.')
+        self.commit('test(core): remove the license gate')
+        prepare(self.source, self.output)
+        with self.assertRaisesRegex(ValueError, 'lacks mandatory checker'):
+            validate_prepared(self.source, self.output)
+
+    def test_empty_suite_does_not_count_as_successful_validation(self):
+        (self.source / 'test/test_behavior.py').write_text('# No test cases\n')
+        self.git(self.source, 'add', '.')
+        self.commit('test(core): represent an accidentally empty suite')
+        prepare(self.source, self.output)
+        self.assertEqual(validate_prepared(self.source, self.output)['status'], 'validation_failed')
+        with self.assertRaisesRegex(ValueError, 'failed validation'):
+            publish(self.source, self.output)
+
+    def test_unchanged_historical_tip_records_unavailable_static_checks(self):
+        (self.source / 'scripts/validate_licenses.py').unlink()
+        self.git(self.source, 'add', '.')
+        self.commit('test(core): represent a historical release')
+        prepare(self.source, self.output)
+        # Simulate a public tip already published by the older exporter.
+        manifest_path = self.output / 'manifest.json'
+        manifest = json.loads(manifest_path.read_text())
+        manifest['previous_public_refs'] = dict(manifest['public_refs'])
+        manifest_path.write_text(json.dumps(manifest))
+        validate_prepared(self.source, self.output)
+        report = json.loads((self.output / 'validation.json').read_text())
+        self.assertTrue(any(item['disposition'] == 'unchanged_legacy_unavailable' for item in report['checks']))
+        self.assertEqual(report['checks'][0]['returncode'], 0)

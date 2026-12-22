@@ -6,12 +6,20 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+CHECKS = (
+    ('-m', 'unittest', 'discover', '-s', 'test'),
+    ('scripts/render_host_docs.py', '--check'),
+    ('scripts/validate_adapters.py',),
+    ('scripts/validate_licenses.py',),
+)
 
 
 def require(condition, message):
@@ -69,7 +77,8 @@ def forbidden(data, config):
 
 
 def excluded(path, config):
-    return any(path == name.encode() or path.startswith(name.encode() + b'/') for name in config['exclude_paths'])
+    return b'.agents-monitor-recovery' in path.split(b'/') or any(
+        path == name.encode() or path.startswith(name.encode() + b'/') for name in config['exclude_paths'])
 
 
 def audit(repository, config, expected):
@@ -180,20 +189,128 @@ def prepare(root, output):
                 private_source_refs_unchanged=source_refs(root, config) == refs)
 
 
-def publish(root, output):
+def prepared(root, output):
     config, digest = policy(root)
     manifest_path = output / 'manifest.json'
     require(not output.is_symlink() and not manifest_path.is_symlink(), 'Prepared publication cannot use symlinks')
     manifest = json.loads(manifest_path.read_bytes())
-    require(manifest.get('schema_version') == 1 and manifest.get('phase') == 'prepared', 'Expected an unpublished prepared export')
+    require(manifest.get('schema_version') == 1 and manifest.get('phase') in {'prepared', 'publishing', 'published_verified'}, 'Expected a prepared export')
     require(manifest['policy_sha256'] == digest, 'Publication policy changed; prepare a new export')
     require(source_refs(root, config) == manifest['source_refs'], 'Source refs changed; prepare a new export')
     repository = output / 'public.git'
     require(not repository.is_symlink(), 'Prepared Git repository cannot use a symlink')
     counts = audit(repository, config, manifest['public_refs'])
-    require(public_refs(root, config['destination'], manifest['source_refs']) == manifest['previous_public_refs'],
+    return config, manifest, counts
+
+
+def validation_identity(manifest):
+    return hashlib.sha256(encoded({key: manifest[key] for key in
+        ('policy_sha256', 'source_refs', 'public_refs', 'previous_public_refs')})).hexdigest()
+
+
+def test_count(output):
+    match = re.search(r'(?:^|\n)Ran ([0-9]+) tests? in ', output)
+    return int(match[1]) if match else 0
+
+
+def validation_plan(repository, manifest):
+    plan = []
+    for ref, oid in sorted(manifest['public_refs'].items()):
+        for arguments in CHECKS:
+            available = arguments[0] == '-m' or git(repository, 'cat-file', '-e', oid + ':' + arguments[0], check=False).returncode == 0
+            # Existing historical tips may predate a static checker. Still run
+            # their full suite and every available checker. Never allow a new or
+            # changed tip to omit a mandatory checker.
+            require(available or manifest['previous_public_refs'].get(ref) == oid,
+                    'Changed exported branch lacks mandatory checker: ' + ref + ' ' + arguments[0])
+            plan.append(dict(ref=ref, oid=oid, arguments=list(arguments),
+                             disposition='required' if available else 'unchanged_legacy_unavailable'))
+    return plan
+
+
+def validate_prepared(root, output):
+    config, manifest, _ = prepared(root, output)
+    results = []
+    report_path = output / 'validation.json'
+    require(not report_path.is_symlink(), 'Validation report cannot use a symlink')
+    # Invalidate any earlier success before executing checks. Failure, timeout or
+    # interruption can never leave an old successful report as publication authority.
+    report = dict(schema_version=1, status='running', identity=validation_identity(manifest),
+                  public_refs=manifest['public_refs'], checks=results)
+    report_path.write_bytes(encoded(report))
+    plan = validation_plan(output / 'public.git', manifest)
+    for index, (ref, oid) in enumerate(sorted(manifest['public_refs'].items())):
+        with tempfile.TemporaryDirectory(prefix='agents-monitor-public-check-') as temporary:
+            checkout = Path(temporary) / 'checkout'
+            git(Path(temporary), 'clone', '--no-hardlinks', '--no-checkout', str(output / 'public.git'), str(checkout))
+            git(checkout, 'checkout', '--detach', oid)
+            require((checkout / 'test').is_dir() and any((checkout / 'test').glob('test_*.py')),
+                    'Exported branch has no test suite: ' + ref)
+            environment = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
+                               AGENTS_MONITOR_DATA_DIR=str(Path(temporary) / 'user-data'),
+                               GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+            for number, arguments in enumerate(CHECKS):
+                planned = next(item for item in plan if item['ref'] == ref and item['arguments'] == list(arguments))
+                if planned['disposition'] != 'required':
+                    results.append(dict(planned, returncode=None, log=None))
+                    continue
+                log = output / f'validation-{index}-{number}.log'
+                require(not log.is_symlink(), 'Validation logs cannot use symlinks')
+                with log.open('wb') as stream:
+                    try:
+                        completed = subprocess.run([sys.executable, *arguments], cwd=checkout, env=environment,
+                                                   stdout=stream, stderr=subprocess.STDOUT, timeout=600)
+                        code = completed.returncode
+                    except subprocess.TimeoutExpired:
+                        code = 124
+                count = test_count(log.read_text(encoding='utf-8', errors='replace')) if arguments == CHECKS[0] else None
+                if arguments == CHECKS[0] and count == 0:
+                    code = code or 1
+                results.append(dict(planned, returncode=code, log=log.name, tests_run=count))
+                report.update(status='running' if code == 0 else 'failed', checks=results)
+                report_path.write_bytes(encoded(report))
+                if code != 0:
+                    return dict(status='validation_failed', ref=ref, log=str(log), returncode=code)
+    # Recheck policy, source and every public object after executing exported code.
+    prepared(root, output)
+    report['status'] = 'passed'
+    report_path.write_bytes(encoded(report))
+    return dict(status='validated', public_refs=manifest['public_refs'], checks=len(results), report=str(report_path))
+
+
+def require_validation(output, manifest):
+    path = output / 'validation.json'
+    require(path.is_file() and not path.is_symlink(), 'Validate the prepared export before publication with --validate')
+    report = json.loads(path.read_bytes())
+    expected = validation_plan(output / 'public.git', manifest)
+    checks = report.get('checks', [])
+    require(report.get('schema_version') == 1 and report.get('status') == 'passed' and
+            report.get('identity') == validation_identity(manifest) and report.get('public_refs') == manifest['public_refs'] and
+            isinstance(checks, list) and [{key: item.get(key) for key in ('ref', 'oid', 'arguments', 'disposition')} for item in checks] == expected and
+            all((type(item.get('returncode')) is int and item['returncode'] == 0) if item.get('disposition') == 'required'
+                else item.get('returncode') is None for item in checks),
+            'Missing, stale or failed validation for these exact exported refs; run --validate')
+    require(all(type(item.get('tests_run')) is int and item['tests_run'] > 0
+                for item in checks if item.get('arguments') == list(CHECKS[0])),
+            'Validation must execute at least one test at every exported tip')
+
+
+def publish(root, output):
+    config, manifest, counts = prepared(root, output)
+    repository = output / 'public.git'
+    require_validation(output, manifest)
+    manifest_path = output / 'manifest.json'
+    observed = public_refs(root, config['destination'], manifest['source_refs'])
+    if manifest['phase'] in {'publishing', 'published_verified'} and observed == manifest['public_refs']:
+        manifest.update(phase='published_verified', scanned=counts)
+        manifest_path.write_bytes(encoded(manifest))
+        return dict(status='published_verified', public_refs=observed, reconciled=True)
+    require(manifest['phase'] != 'published_verified', 'Published destination diverged; inspect and prepare a new export')
+    require(observed == manifest['previous_public_refs'],
             'Destination refs changed; preserve concurrent work and prepare again')
     leases = ['--force-with-lease=' + ref + ':' + manifest['previous_public_refs'].get(ref, '') for ref in manifest['public_refs']]
+    manifest['phase'] = 'publishing'
+    manifest_path.write_bytes(encoded(manifest))
     git(repository, 'push', '--atomic', *leases, config['destination'],
         *[oid + ':' + ref for ref, oid in manifest['public_refs'].items()])
     observed = public_refs(root, config['destination'], manifest['source_refs'])
@@ -211,13 +328,15 @@ def main():
     mode.add_argument('--output', type=Path, help='New private directory for a prepared export and backups')
     mode.add_argument('--prepared', type=Path, help='Previously reviewed publication directory')
     parser.add_argument('--publish', action='store_true', help='Publish only a previously prepared and revalidated export')
+    parser.add_argument('--validate', action='store_true', help='Run mandatory checks on every exact prepared public branch tip')
     args = parser.parse_args()
     try:
-        require(args.publish == bool(args.prepared), 'Use --prepared together with --publish, or --output to prepare')
+        require(bool(args.prepared) == (args.publish or args.validate) and not (args.publish and args.validate),
+                'Use --prepared with either --validate or --publish, or --output to prepare')
         output = (args.prepared or args.output).expanduser().absolute()
-        result = publish(ROOT, output) if args.publish else prepare(ROOT, output)
+        result = publish(ROOT, output) if args.publish else validate_prepared(ROOT, output) if args.validate else prepare(ROOT, output)
         print(json.dumps(result, indent=2))
-        return 0
+        return 1 if result['status'] == 'validation_failed' else 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(json.dumps(dict(status='error', message=str(error))), file=sys.stderr)
         return 1
