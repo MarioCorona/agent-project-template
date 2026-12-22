@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
 ## Autonomy
 
 - Commit and push changes when appropriate; the user has authorized both actions.
+- Use Commitizen/Conventional Commits: `type(scope): imperative summary` in English, with a lowercase type and scope and a subject of at most 72 characters without a final period. Use `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, or `revert`; express licensing changes as `chore(license)`. Separate the subject and body with a blank line, explain substantive changes in the body, and wrap prose at 72 columns without splitting identifiers. Preserve factual validation claims and legitimate human trailers.
 - Do not add AI tools, models or providers as commit coauthors, including Claude, Anthropic, OpenAI or ChatGPT. Preserve legitimate human coauthor attribution. Technical references to these tools in commit subjects and bodies remain appropriate when describing the change.
 - Continue authorized work autonomously. Ask the user only for decisions that require their input and cannot reasonably be resolved from the available context.
 

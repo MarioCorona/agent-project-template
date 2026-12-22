@@ -53,7 +53,7 @@ Tests in `test/` mirror these modules; `test_guardian_lifecycle.py` ties them to
 
 ## Conventions
 
-- Commits: Conventional Commits, scope `guardian`, `docs`, etc. (e.g. `feat(guardian): ...`, `test(guardian): ...`). History shows small, single-purpose commits, each paired with doc/validation updates.
+- Commits: follow the Commitizen/Conventional Commits policy in `AGENTS.md`. Use an English `type(scope): imperative summary` header of at most 72 characters, a blank line, and an explanatory body for substantive changes with prose wrapped at 72 columns. Use a standard type (`chore(license)` for licensing), preserve technical identifiers, and never invent validation results. Keep commits focused and include relevant documentation and validation updates.
 - Follow the commit attribution policy in `AGENTS.md`: never append AI model, tool or provider coauthors (including Claude, Anthropic, OpenAI or ChatGPT); retain legitimate human coauthors. Product names may still describe the technical change.
 - When touching guardian behavior, update the matching `docs/guardian-*.md` and the README paragraph; the README is the index of what is implemented vs. unverified.
 - Do not initialize this repo as a consuming project or assume a watchdog is running because the operational-recovery instructions exist; if `docs/operations/guardian/RESUME.md` is present, reconcile it before resuming.
