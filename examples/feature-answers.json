@@ -1,0 +1,9 @@
+{
+  "title": "Export account history",
+  "goal": "Let an account owner download their own history.",
+  "acceptance_criteria": ["The export contains only records visible to the requesting account owner."],
+  "scope": "One export format for the first delivery; scheduling remains outside scope.",
+  "compatibility": "Preserve existing public interfaces and stored data.",
+  "constraints": null,
+  "verification_checks": null
+}

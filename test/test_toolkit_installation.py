@@ -667,6 +667,71 @@ class ToolkitInstallationTests(unittest.TestCase):
                 result = self.run_command([self.project / 'start-codex.cmd'])
                 self.assertEqual(Path(json.loads(result.stdout)['cwd']), self.project)
 
+    def prepare_feature(self):
+        self.answer_file.write_text(json.dumps(dict(chat_language='English', documentation_language='English',
+            title='Existing-code feature', goal='Expose the requested behavior.', acceptance_criteria=['The owner sees the result.'],
+            scope='Only this behavior.', compatibility='Preserve existing data.', constraints=['No additional service.'],
+            verification_checks=['Run the agreed regression checks.'])))
+        return json.loads(self.tool('feature', self.project, '--answers', self.answer_file, '--non-interactive').stdout)
+
+    def test_installed_feature_handoff_opens_both_simulated_clients_without_initialization(self):
+        self.install()
+        self.source.rename(self.base / 'removed download')
+        self.project.mkdir()
+        source = self.project / 'application.py'
+        source.write_text('User code must remain intact.\n')
+        result = self.prepare_feature()
+        self.assertEqual(result['status'], 'draft')
+        before = self.snapshot()
+        for provider in ('codex', 'claude'):
+            self.fake_provider(provider)
+            opened = json.loads(self.tool('start', provider, '--target', self.project).stdout)
+            self.assertEqual(Path(opened['cwd']), self.project)
+            self.assertEqual(len(opened['argv']), 1)
+            prompt = opened['argv'][0]
+            self.assertIn('docs/features/feature-001.md', prompt)
+            self.assertIn('not toolkit initialization', prompt)
+            self.assertIn('does not approve scope', prompt)
+            self.assertFalse(opened['configuration_exists'])
+            self.assertNotIn('Would you like to start the monitor', prompt)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(source.read_text(), 'User code must remain intact.\n')
+
+    def test_feature_handoff_preserves_initialized_preferences_and_pin(self):
+        self.install()
+        self.initialize()
+        original = {name: (self.project / name).read_bytes()
+                    for name in ('PROJECT_CONFIG.md', '.agents-monitor.json', 'AGENTS.md', 'CLAUDE.md')}
+        self.prepare_feature()
+        self.fake_provider('codex')
+        planned = json.loads(self.tool('start', 'codex', '--target', self.project, '--dry-run').stdout)
+        self.assertIn('docs/features/feature-001.md', planned['command'][1])
+        self.assertIn('After initializing your session context', planned['command'][1])
+        for name, content in original.items():
+            self.assertEqual((self.project / name).read_bytes(), content)
+
+    def test_portable_feature_handoff_survives_project_move_without_installed_modules(self):
+        self.install()
+        self.initialize()
+        self.prepare_feature()
+        self.fake_provider('codex')
+        moved = self.base / 'moved feature project'
+        self.project.rename(moved)
+        self.source.rename(self.base / 'download gone')
+        Path(self.installed['prefix']).rename(self.base / 'installation gone')
+        result = self.run_command([sys.executable, moved / 'scripts/start_agent.py', 'codex', '--dry-run'])
+        planned = json.loads(result.stdout)
+        self.assertEqual(Path(planned['cwd']), moved)
+        self.assertIn('docs/features/feature-001.md', planned['command'][1])
+
+    def test_uninitialized_feature_start_requires_confirmed_languages(self):
+        self.install()
+        self.project.mkdir()
+        self.tool('feature', self.project, '--non-interactive', expected=2)
+        self.fake_provider('codex')
+        result = self.tool('start', 'codex', '--target', self.project, expected=1)
+        self.assertIn('Confirm the feature chat_language', result.stderr)
+
     def test_start_offers_supervision_after_context_initialization_without_starting_services(self):
         self.install()
         self.initialize()

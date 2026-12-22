@@ -171,6 +171,15 @@ def main():
     mode = command.add_mutually_exclusive_group()
     mode.add_argument('--interactive', action='store_true', help='Ask missing questions even when stdin is redirected')
     mode.add_argument('--non-interactive', action='store_true', help='Return missing questions as JSON; never prompt')
+    command = sub.add_parser('feature', help='Survey existing code and save a resumable draft feature plan without running checks or models')
+    command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
+    command.add_argument('--id', dest='feature_id', help='Lowercase feature identifier; defaults to the active feature or feature-001')
+    command.add_argument('--answers', type=Path, help='Partial confirmed feature inputs as JSON')
+    command.add_argument('--dry-run', action='store_true', help='Survey and preview without writing project files')
+    command.add_argument('--refresh', action='store_true', help='Refresh the static inventory while preserving answers and review notes')
+    mode = command.add_mutually_exclusive_group()
+    mode.add_argument('--interactive', action='store_true', help='Ask feature questions even when stdin is redirected')
+    mode.add_argument('--non-interactive', action='store_true', help='Return missing feature questions as JSON without prompting')
     command = sub.add_parser('update', help='Migrate an initialized project while preserving preferences and local edits')
     command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
     command.add_argument('--dry-run', action='store_true', help='Preview migration and conflicts without project writes')
@@ -258,6 +267,11 @@ def main():
         elif args.command == 'update':
             from project_update import update
             result = update(consuming_root(args.target), dry_run=args.dry_run, from_snapshot=args.from_snapshot, keep=args.keep)
+        elif args.command == 'feature':
+            from project_features import feature
+            result = feature(consuming_root(args.target), args.feature_id, args.answers,
+                             args.interactive or sys.stdin.isatty() and not args.non_interactive,
+                             args.dry_run, args.refresh)
         elif args.command == 'init':
             result = initialize(args.target, args.answers,
                                 args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run,

@@ -5,6 +5,10 @@ SPDX-License-Identifier: MIT
 
 # Project Operations and Troubleshooting
 
+## Prepare Work in Existing Code
+
+Use `agents-monitor feature . --dry-run --non-interactive` to preview a static inventory and unanswered feature questions without writing. `feature .` saves a resumable draft, and `start codex` / `start claude` read its active handoff automatically. Existing application code, instructions, configuration and toolkit pins are preserved. This flow does not require toolkit initialization or execute a baseline. See [the feature workflow](feature-workflow.md) for answer patches, inventory refresh, multiple plans, approval boundaries and recovery.
+
 ## Inspect Without Starting Anything
 
 Run `agents-monitor doctor .` and `agents-monitor status .` in a consuming project. Doctor checks saved configuration, generated entry files, the exact toolkit pin, selected provider executables, ledger, binding, registry availability, watcher and pending file recovery. It exits `2` when attention is needed, including when optional monitoring is not configured. Status starts no model, creates no ledger, refreshes no quota and resets no counters. Reading SQLite can use its normal read-lock files.

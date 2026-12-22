@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Human release identity; immutable payload hashes remain authoritative."""
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 COMPATIBILITY_VERSION = 1
 # A protected release branch works with the exporter's explicit branch allowlist.
-RELEASE_REF = 'release/v1.1.0'
+RELEASE_REF = 'release/v1.2.0'

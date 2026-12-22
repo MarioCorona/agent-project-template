@@ -13,10 +13,10 @@ The public repository is on [GitHub](https://github.com/MarioCorona/agent-projec
 
 ## Install, Initialize and Start
 
-Install version 1.1.0 on Linux/macOS:
+Install version 1.2.0 on Linux/macOS:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.1.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.2.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 See [installation](../docs/installation-github.md#install-with-one-command) for Windows CMD, PowerShell, custom locations and development versions. From an existing download, run `python3 scripts/install.py`.
@@ -33,6 +33,17 @@ agents-monitor start codex
 Installation and initialization ask separately for chat and documentation languages, defaulting to English. Quick setup asks only for languages, name, purpose and tools. Other decisions stay pending; use `init --advanced` when ready. Existing preferences and custom files are preserved. Installation and initialization start no model or watcher.
 
 The assistant reads saved instructions and recovery state, continues the next authorized step and asks about optional supervision. Windows projects also include `start-codex.cmd` / `start-claude.cmd`. See [session startup](../docs/installation-github.md#start-the-next-project-step-automatically).
+
+## Prepare a Feature in Existing Code
+
+```sh
+agents-monitor feature . --dry-run --non-interactive
+agents-monitor feature .
+agents-monitor start codex --target .
+# Or: agents-monitor start claude --target .
+```
+
+Feature intake works with or without toolkit initialization. It saves a bounded static inventory and a resumable draft in `docs/features/<id>.md`, offers numbered/custom answers and deferred decisions, and reuses existing language preferences. The starter reads the active feature automatically. Existing instructions, code, configuration and toolkit pins stay intact; no baseline, model, supervision or implementation starts during intake. See [the feature workflow](../docs/feature-workflow.md) for partial answer files, multiple features, refresh, limits and approval boundaries.
 
 ## Check and Control Supervision
 

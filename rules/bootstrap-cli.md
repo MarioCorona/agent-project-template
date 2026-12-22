@@ -11,6 +11,8 @@ The [installed `agents-monitor init` front end](../docs/installation.md) reuses 
 
 The installed front end also records generated-file baselines for `agents-monitor update`. Reinstalling the shared toolkit leaves project pins unchanged; use the [explicit migration workflow](../docs/installation.md#update-an-initialized-project) to preserve preferences, preview conflicts and apply an upgrade. The low-level CLI alone does not establish a toolkit version record.
 
+For a new feature in an existing codebase, use `agents-monitor feature .` instead of reinitializing it. The separate [feature intake](../docs/feature-workflow.md) records a bounded static survey, partial answers and a draft handoff without replacing existing instructions, source, preferences or pins. It also works without toolkit initialization. Model-driven source review, requirements amendments and design approvals remain subsequent steps under existing project authority.
+
 ## 1. Inspect Context and Missing Answers
 
 From this template repository:

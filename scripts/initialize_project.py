@@ -250,6 +250,7 @@ def render_files(answers):
     files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text(encoding='utf-8')
     files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text(encoding='utf-8')
     files['docs/supervision-startup.md'] = (REPOSITORY / 'docs/supervision-startup.md').read_text(encoding='utf-8')
+    files['docs/feature-workflow.md'] = (REPOSITORY / 'docs/feature-workflow.md').read_text(encoding='utf-8')
     files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
     files['docs/licenses/agents-monitor/LICENSE'] = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8')
     readme = files['README.md'].replace('<Project Name>', answers['name'])
@@ -267,6 +268,8 @@ def render_files(answers):
     if tools:
         files['scripts/start_agent.py'] = (REPOSITORY / 'scripts/project_start.py').read_text(encoding='utf-8')
         files['scripts/project_configuration.py'] = (REPOSITORY / 'scripts/project_configuration.py').read_text(encoding='utf-8')
+        files['scripts/feature_context.py'] = (REPOSITORY / 'scripts/feature_context.py').read_text(encoding='utf-8')
+        files['scripts/project_languages.py'] = (REPOSITORY / 'scripts/project_languages.py').read_text(encoding='utf-8')
     for provider in tools:
         files[f'start-{provider}.cmd'] = (
             '@echo off\r\n'
