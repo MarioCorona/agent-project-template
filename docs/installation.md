@@ -76,7 +76,7 @@ Both paths must be outside the source checkout. Installation refuses symlinked d
 
 ## Independent Language Preferences
 
-The installer asks separately for `chat_language` and `documentation_language`, offering English for each. Enter a language name or tag; press Enter to confirm the displayed default. Choices are saved in `<prefix>/preferences.json`, outside immutable snapshots, and preserved across reinstalls. A project always keeps its own confirmed choices in `PROJECT_CONFIG.md`; changing installation defaults does not change existing project preferences.
+The installer asks separately for `chat_language` and `documentation_language`, offering English for each. Choose a numbered language, type a language name or tag, or press Enter to confirm the default. A custom option accepts other languages. Confirmations such as `yes` are rejected; invalid languages saved by an older installer are requested again while valid choices are preserved. Choices are saved in `<prefix>/preferences.json`, outside immutable snapshots, and preserved across reinstalls. A project keeps its own confirmed choices in `PROJECT_CONFIG.md`; changing installation defaults does not change existing project preferences.
 
 For unattended installation, provide both choices explicitly:
 
@@ -96,9 +96,21 @@ New generated instructions name both selected languages. Shared contracts, initi
 agents-monitor init /path/to/my-project
 ```
 
-The target may be new or existing. In a terminal, the command first asks for chat and documentation languages independently, then asks only unanswered applicable questions, saves each valid answer in `PROJECT_CONFIG.md`, shows the file plan, and applies it. Both language defaults are English, or the installation's saved choices when available. Prose answers use the selected documentation language; the agent follows the independent chat preference. The CLI prompts and canonical scaffolding are supplied in English; agents adapt project documents to the selected language before authoring or completing them. No translation model is invoked by initialization. Lists such as verification checks and selected tools use JSON arrays; manual handoffs are explicitly selected with `[]` for `native_tools`. Choosing agents as a design approval authority adds the corresponding approval-criteria question. Optional monitor/routing/compaction settings are not inferred.
+The target may be new or existing. Quick setup asks only five missing choices: chat language, documentation language, project name, one-sentence purpose, and assistant tools (Codex, Claude Code, both, or manual handoffs). Numbered menus explain choices and provide a custom answer option; direct typed answers also work. Language defaults are English, or the installation's saved choices when available. Prose answers use the documentation language; the agent follows the independent chat preference. Prompts and canonical scaffolding are supplied in English; agents adapt project documents to the selected language before authoring or completing them. No translation model is invoked.
 
-EOF or Ctrl-C stops the wizard and retains valid answers for the next invocation. Invalid answers are requested again. The complete configuration is preflighted before generation; a destination collision leaves existing files untouched. Existing customized instructions, README files, adapters and source are preserved and listed for reconciliation. The command refuses toolkit checkouts and snapshots as consuming projects.
+Other required decisions are saved as null and listed in `deferred_decisions`: scope, technologies, design approvals, checks, Git policies and, for selected native tools, runtime/delegation/cost policies. These are pending decisions, not defaults, permissions or completed verification. Generated instructions require the agent to resolve each when dependent work needs it. Provider adapters are installed only after the runtime profile and any explicit per-role settings are confirmed; choosing a tool alone launches nothing.
+
+To review remaining decisions now or later, use:
+
+```sh
+agents-monitor init /path/to/my-project --advanced
+```
+
+Advanced setup explains HLD (overall design) and LLD (component design), offers predefined policies and custom input, and lets you choose **Decide later** or type `later` for optional decisions. Approval authorities retain structured `user`/`agents` choices; agent approval adds a custom-criteria question. Runtime profiles retain `inherit`/`explicit`. Custom tool lists use JSON arrays; a verification check can be plain text or a JSON array. Explicit runtime settings use a JSON object. Previously answered choices are preserved. Answer-file patches resolving deferred choices remove their pending markers. Changes to existing generated documents are preserved and reported for reconciliation. Optional monitor/routing/compaction settings are not inferred.
+
+Partially supplied advanced settings are preserved and requested for completion even in quick setup; the initializer never discards them to shorten the questionnaire.
+
+EOF or Ctrl-C stops the wizard and retains valid answers for the next invocation. Invalid answers are requested again. Configuration and explicit deferrals are preflighted before generation; a destination collision leaves existing files untouched. Existing customized instructions, README files, adapters and source are preserved and listed for reconciliation. The command refuses toolkit checkouts and snapshots as consuming projects.
 
 Generation creates draft design documents, reusable role/template files and only the selected adapters. It validates their static contracts, then records the exact toolkit content hash and source revision (when available) in `.agents-monitor.json`. Keep that record alongside the project's generated configuration. A revision is provenance; the content hash identifies the payload even when installation came from an edited checkout or an archive.
 

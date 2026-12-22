@@ -10,6 +10,7 @@ SPDX-License-Identifier: MIT
 - Read root `PROJECT_CONFIG.md` before project work and consult it in subsequent sessions.
 - When present, its managed JSON block is the authoritative configuration. Null or missing fields are unanswered; preserve other notes and reconcile conflicting legacy summaries.
 - Inspect existing context and ask interactively only for missing decisions. Pending values do not grant approval or establish defaults.
+- `deferred_decisions` lists choices intentionally postponed during quick setup; their answers remain null. Ask for each decision when dependent work needs it, or use `agents-monitor init --advanced` to review them. Unresolved approvals, completion checks, Git, delegation, cost and runtime policies grant no authority. Do not claim completion until verification requirements are agreed and satisfied. Tool selection alone does not authorize delegation or execution; provider adapters await confirmed runtime settings.
 - Continue authorized work autonomously. Ask the user only for decisions that require their input and cannot reasonably be resolved from available context.
 - Apply the configured HLD and LLD approval policies independently. The requirements document follows the configured HLD authority. Follow configured completion checks and Git policies.
 - Read `docs/testing/README.md` for confirmed check commands, prerequisites, and result reporting.

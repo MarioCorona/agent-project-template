@@ -73,7 +73,7 @@ python3 -m unittest discover -s test -v
 
 Follow the [initialization workflow](rules/project-initialization.md). Inspect existing project context, ask only for missing preferences, and save answers in the consuming project's root `PROJECT_CONFIG.md`. Then create the structure without overwriting existing files.
 
-The installed `agents-monitor init` command offers an English terminal wizard or accepts confirmed answer files. For an agent-led conversation, the low-level CLI saves language choices and confirmed prose in the selected documentation language, then generates files. Its individual steps remain available:
+The installed `agents-monitor init` command asks only for languages, name, purpose and assistant tools, with numbered options and custom input. Other decisions remain explicitly pending without granting permissions. Use `agents-monitor init --advanced` to review them now or later, or provide confirmed answer files. For agent-led conversations, the low-level CLI saves choices and confirmed prose in the documentation language before generating files. Its individual steps remain available:
 
 ```sh
 python3 scripts/initialize_project.py inspect --target /path/to/project

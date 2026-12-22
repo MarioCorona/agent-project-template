@@ -52,6 +52,8 @@ QUESTIONS = {
 LIST_FIELDS = {'verification_checks', 'native_tools'}
 CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy', 'guardian_routing', 'guardian_monitor', 'guardian_compaction'}
 PENDING = {'pending', 'not configured', 'pending initialization'}
+BASIC_FIELDS = (*languages.KEYS, 'name', 'purpose', 'native_tools')
+DEFERABLE = set(QUESTIONS) - set(BASIC_FIELDS)
 
 
 def fail(message):
@@ -121,13 +123,19 @@ def read_configuration(root):
 def validate_answers(answers):
     if not isinstance(answers, dict):
         fail('Answers must be a JSON object')
-    unknown = set(answers) - set(QUESTIONS)
+    unknown = set(answers) - set(QUESTIONS) - {'deferred_decisions'}
     if unknown:
         fail(f'Unknown answer keys: {sorted(unknown)}')
     for key, value in answers.items():
         if value is None:
             continue
-        if key in languages.KEYS:
+        if key == 'deferred_decisions':
+            if (not isinstance(value, list) or any(not isinstance(item, str) for item in value)
+                    or len(set(value)) != len(value) or set(value) - DEFERABLE):
+                fail('deferred_decisions must list unique optional decision keys; basic choices cannot be deferred')
+            if any(answers.get(item) is not None for item in value):
+                fail('Deferred decisions must have null or missing answers, not a saved policy')
+        elif key in languages.KEYS:
             languages.validate_language(value)
         elif key in LIST_FIELDS:
             if not isinstance(value, list) or any(not isinstance(v, str) or not v.strip() for v in value):
@@ -169,7 +177,7 @@ def validate_answers(answers):
             fail('runtime_profile must be inherit, explicit, or manual')
 
 
-def missing_answers(answers):
+def missing_answers(answers, include_deferred=False):
     validate_answers(answers)
     missing = []
     for key in QUESTIONS:
@@ -192,7 +200,8 @@ def missing_answers(answers):
             settings = answers.get('runtime_settings') or {}
             if any(set(settings.get(provider, {})) != ROLES or any(set(item) != {'model', 'effort'} for item in settings.get(provider, {}).values()) for provider in tools):
                 missing.append('runtime_settings')
-    return missing
+    deferred = set() if include_deferred else set(answers.get('deferred_decisions') or [])
+    return [key for key in missing if key not in deferred]
 
 
 def answered(value):
@@ -214,11 +223,14 @@ def configuration_text(answers, existing):
         license_text = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8').strip()
         prefix = ('<!--\nSPDX-FileCopyrightText: 2026 Mario Corona\nSPDX-License-Identifier: MIT\n\n' +
                   license_text + '\n-->\n\n# Project Configuration\n\n')
-    return prefix.rstrip() + '\n\n## Saved Initialization Answers\n\nThe managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. Record prose in the selected documentation language; chat and documentation languages are independent. English is the default until a choice is confirmed. Preferences may change at any time.\n\n' + block + '\n'
+    return prefix.rstrip() + '\n\n## Saved Initialization Answers\n\nThe managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. Record prose in the selected documentation language; chat and documentation languages are independent. English is the default until a choice is confirmed. Preferences may change at any time.\n\nOptional choices listed in deferred_decisions remain null and grant no authority. Resolve each before dependent work; agree on verification before claiming completion. Review pending choices with agents-monitor init --advanced.\n\n' + block + '\n'
 
 
 def merge_answers(current, patch):
     merged = {**current, **patch}
+    if 'deferred_decisions' in current and 'deferred_decisions' not in patch:
+        merged['deferred_decisions'] = [key for key in (current['deferred_decisions'] or [])
+                                      if key not in patch or patch[key] is None]
     if isinstance(current.get('runtime_settings'), dict) and isinstance(patch.get('runtime_settings'), dict):
         settings = {provider: {role: dict(value) for role, value in roles.items()}
                     for provider, roles in current['runtime_settings'].items()}
@@ -234,7 +246,22 @@ def text_list(items):
     return '\n'.join('- ' + item.replace('\n', '\n  ') for item in items)
 
 
+def adapter_tools(answers):
+    """Pending runtime choices never become implicit provider launch settings."""
+    if answers.get('runtime_profile') not in {'inherit', 'explicit'}:
+        return []
+    if answers['runtime_profile'] == 'explicit' and 'runtime_settings' in missing_answers(answers, include_deferred=True):
+        return []
+    return answers.get('native_tools') or []
+
+
 def render_files(answers):
+    answers = dict(answers)
+    for key in ('scope', 'technologies', 'deferred_technologies'):
+        if not answered(answers.get(key)):
+            answers[key] = 'Pending decision; confirm when needed before dependent work.'
+    if not answers.get('verification_checks'):
+        answers['verification_checks'] = ['Pending: agree on completion checks before claiming completion.']
     files = {}
     template = REPOSITORY / 'templates'
     for relative in ('AGENTS.md', 'README.md', 'docs/design/requirements.md', 'docs/design/HLD.md', 'docs/design/lld/LLD-TEMPLATE.md', 'docs/design/adr/ADR-TEMPLATE.md', 'docs/audits/AUDIT-TEMPLATE.md', 'docs/agents/TASK-TEMPLATE.md', 'docs/testing/README.md'):
@@ -259,7 +286,7 @@ def render_files(answers):
     tools = answers['native_tools']
     if 'claude' in tools:
         files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text(encoding='utf-8')
-    for provider in tools:
+    for provider in adapter_tools(answers):
         directory = '.codex' if provider == 'codex' else '.claude'
         suffix = '.toml' if provider == 'codex' else '.md'
         for role in sorted(ROLES):
@@ -359,7 +386,7 @@ def apply_project(root, answers, dry_run=False):
                 with path.open('x', encoding='utf-8', newline='') as output:
                     output.write(files[item['path']])
         try:
-            validate(root, root / 'docs/agents', project=True, providers=answers['native_tools'])
+            validate(root, root / 'docs/agents', project=True, providers=adapter_tools(answers))
         except (OSError, ValueError) as error:
             return {'status': 'needs_reconciliation', 'files': actions + [ignore_action], 'preserved': preserved,
                     'validation_error': str(error), 'runtime_execution': 'NOT_RUN',
@@ -390,7 +417,7 @@ def main():
         # Resolve existing ancestors before constraining generated paths.
         root = root.resolve()
         answers, existing = read_configuration(root)
-        validate_answers(answers)
+        validate_answers({key: value for key, value in answers.items() if key not in languages.KEYS})
         if args.command == 'configure':
             patch = load_json(args.answers.read_text(encoding='utf-8'))
             validate_answers(patch)
@@ -401,10 +428,15 @@ def main():
             safe_path(root, 'PROJECT_CONFIG.md').write_text(configuration_text(answers, existing), encoding='utf-8', newline='')
             result = {'status': 'configured' if not missing else 'partial', 'missing': missing}
         elif args.command == 'inspect':
+            try:
+                from .initialization_questions import describe as question
+            except ImportError:
+                from initialization_questions import describe as question
             missing = missing_answers(answers)
             defaults = languages.installation_defaults(REPOSITORY)
-            result = {'answers': answers, 'questions': [dict(key=key, question=QUESTIONS[key],
-                **({'default': defaults[key]} if key in languages.KEYS else {})) for key in missing],
+            result = {'answers': answers, 'questions': [question(key, defaults) for key in missing],
+                      'deferred_questions': [question(key, defaults) for key in missing_answers(answers, include_deferred=True)
+                                             if key in (answers.get('deferred_decisions') or [])],
                       'existing_root_entries': sorted(p.name for p in root.iterdir())[:100] if root.exists() else [],
                       'status': 'ready' if not missing else 'needs_answers'}
         else:

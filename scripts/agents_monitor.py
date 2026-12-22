@@ -11,6 +11,7 @@ import sys
 
 import initialize_project as bootstrap
 import project_languages as languages
+import initialization_questions as wizard
 from toolkit_distribution import ROOT, describe, replace_file, require
 
 PROJECT_RECORD = '.agents-monitor.json'
@@ -37,7 +38,7 @@ def project_record(root, toolkit):
     return path, previous
 
 
-def initialize(target, answers_file=None, interactive=False, dry_run=False, language_choices=None):
+def initialize(target, answers_file=None, interactive=False, dry_run=False, language_choices=None, advanced=False):
     target = target.expanduser()
     require(not target.is_symlink(), 'Target must not be a symlink')
     root = target.absolute().resolve()
@@ -51,7 +52,9 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
     answers, existing = bootstrap.read_configuration(root)
     config_path = bootstrap.safe_path(root, 'PROJECT_CONFIG.md')
     previous_config = config_path.read_bytes() if config_path.exists() else None
-    bootstrap.validate_answers(answers)
+    # Allow explicit language corrections while rejecting malformed saved structures
+    # before nested merges can inspect them.
+    bootstrap.validate_answers({key: value for key, value in answers.items() if key not in languages.KEYS})
     description = describe()
     toolkit = {key: description[key] for key in ('content_sha256', 'source_revision')}
     record_path, previous_record = project_record(root, toolkit)
@@ -62,35 +65,38 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
     if language_choices:
         bootstrap.validate_answers(language_choices)
         answers = bootstrap.merge_answers(answers, language_choices)
-    missing = bootstrap.missing_answers(answers)
+    bootstrap.validate_answers(answers)
     defaults = languages.installation_defaults(ROOT)
+    deferred_this_turn = set()
+    def pending():
+        keys = bootstrap.missing_answers(answers, include_deferred=advanced)
+        return [key for key in keys if key not in deferred_this_turn and
+                (advanced or key in bootstrap.BASIC_FIELDS or answers.get(key) is not None)]
+    missing = pending()
     def questions(keys):
-        return [dict(key=key, question=bootstrap.QUESTIONS[key],
-                     **({'default': defaults[key]} if key in languages.KEYS else {})) for key in keys]
+        return [wizard.describe(key, defaults) for key in keys]
     if interactive and missing:
         print('English is the default. Choose chat and documentation languages independently.\n'
               'Enter prose answers in the selected documentation language.\n'
               'Only missing decisions are requested. EOF or Ctrl-C saves valid answers for later.\n'
-              'List/object fields use JSON. No model, monitor or project check is started.', file=sys.stderr)
+              + ('Advanced setup: optional decisions may be deferred with later.\n' if advanced else
+                 'Quick setup: only languages, name, purpose and tools. Other decisions stay pending; use --advanced later.\n') +
+              'No model, monitor or project check is started.', file=sys.stderr)
         try:
             while missing:
                 key = missing[0]
-                suffix = ' [default: ' + defaults[key] + ']' if key in languages.KEYS else ''
-                print(key + ': ' + bootstrap.QUESTIONS[key] + suffix, file=sys.stderr)
-                if key in bootstrap.LIST_FIELDS:
-                    print('Enter a JSON array (for example [] or ["codex"]).', file=sys.stderr)
-                elif key == 'runtime_settings':
-                    print('Enter a JSON object keyed by provider and role, with model/effort settings.', file=sys.stderr)
-                value = input().strip()
-                if key in languages.KEYS:
-                    value = value or defaults[key]
                 try:
-                    patch = {key: bootstrap.load_json(value) if key in bootstrap.LIST_FIELDS or key == 'runtime_settings' else value}
+                    value, defer = wizard.ask(key, defaults)
+                    patch = {key: value}
+                    if defer:
+                        patch['deferred_decisions'] = sorted(set(answers.get('deferred_decisions') or []) | {key})
                     bootstrap.validate_answers(patch)
                     candidate = bootstrap.merge_answers(answers, patch)
-                    pending = bootstrap.missing_answers(candidate)
-                    require(key not in pending, 'This answer is still incomplete')
-                    answers, missing = candidate, pending
+                    require(key not in bootstrap.missing_answers(candidate), 'This answer is still incomplete')
+                    answers = candidate
+                    if defer:
+                        deferred_this_turn.add(key)
+                    missing = pending()
                     if not dry_run:
                         previous_config = save_answers(root, answers, existing, previous_config)
                 except ValueError as error:
@@ -98,7 +104,7 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
         except (EOFError, KeyboardInterrupt):
             if not dry_run and answers:
                 save_answers(root, answers, existing, previous_config)
-            return dict(status='needs_answers', interrupted=True, questions=questions(bootstrap.missing_answers(answers)),
+            return dict(status='needs_answers', interrupted=True, questions=questions(pending()),
                 target=str(root), model_calls=0, monitor_started=False)
     if missing:
         if not dry_run and answers_file is not None:
@@ -106,6 +112,8 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
         return dict(status='needs_answers', target=str(root), answers=answers,
                     questions=questions(missing),
                     model_calls=0, monitor_started=False)
+    if not advanced:
+        answers = wizard.defer_remaining(answers)
     # Preflight every destination before saving complete configuration or generating files.
     preview = bootstrap.apply_project(root, answers, dry_run=True)
     config_content = bootstrap.configuration_text(answers, existing).encode('utf-8')
@@ -118,7 +126,8 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
             print('  ' + item['action'] + ' ' + item['path'], file=sys.stderr)
     if dry_run:
         return dict(preview, target=str(root), toolkit=toolkit, configuration=configuration,
-                    project_record=PROJECT_RECORD, model_calls=0, monitor_started=False)
+                    project_record=PROJECT_RECORD, deferred_decisions=answers.get('deferred_decisions') or [],
+                    model_calls=0, monitor_started=False)
     save_answers(root, answers, existing, previous_config)
     result = bootstrap.apply_project(root, answers)
     record = dict(schema_version=1, toolkit=toolkit, status=result['status'])
@@ -127,6 +136,7 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
         replace_file(record_path, content, previous_record)
     return dict(result, target=str(root), toolkit=toolkit, configuration=configuration,
                 project_record=PROJECT_RECORD, model_calls=0, monitor_started=False,
+                deferred_decisions=answers.get('deferred_decisions') or [],
                 next_action='Reconcile preserved files.' if result['status'] == 'needs_reconciliation' else
                 'Read PROJECT_CONFIG.md and AGENTS.md with your agent. Monitor configuration is a separate opt-in step.')
 
@@ -144,6 +154,7 @@ def main():
     command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
     command.add_argument('--answers', type=Path, help='Confirmed configuration as JSON; prose uses the selected documentation language')
     command.add_argument('--dry-run', action='store_true', help='Preview without saving answers or creating files')
+    command.add_argument('--advanced', action='store_true', help='Review remaining design, verification, Git and runtime decisions; each may be deferred')
     command.add_argument('--chat-language', help='Explicit project chat language; overrides the saved choice')
     command.add_argument('--documentation-language', help='Explicit project documentation language; overrides the saved choice')
     mode = command.add_mutually_exclusive_group()
@@ -162,7 +173,7 @@ def main():
             return 0
         result = initialize(args.target, args.answers,
                             args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run,
-                            {key: getattr(args, key) for key in languages.KEYS if getattr(args, key) is not None})
+                            {key: getattr(args, key) for key in languages.KEYS if getattr(args, key) is not None}, args.advanced)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 2 if result['status'] in {'needs_answers', 'needs_reconciliation'} else 0
     except (OSError, ValueError) as error:

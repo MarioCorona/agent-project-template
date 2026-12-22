@@ -232,7 +232,7 @@ class ToolkitInstallationTests(unittest.TestCase):
             value = self.answers[key]
             lines.append(json.dumps(value) if isinstance(value, (list, dict)) else value)
             answers[key] = value
-        result = self.tool('init', self.project, '--interactive', input_text='\n'.join(lines) + '\n')
+        result = self.tool('init', self.project, '--interactive', '--advanced', input_text='\n'.join(lines) + '\n')
         self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
         self.assertIn('Initialization plan:', result.stderr)
         self.assertIn('lld_criteria:', result.stderr)
@@ -247,6 +247,111 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.answer_file.write_text(json.dumps({k: v for k, v in self.answers.items() if k != 'name'}))
         self.initialize()
         self.assertEqual(read_configuration(self.project)[0]['name'], 'Saved Name')
+
+    def test_quick_wizard_uses_numbered_options_and_defers_policies_without_authority(self):
+        self.install()
+        result = self.tool('init', self.project, '--interactive',
+                           input_text='1\n2\nHarness\nExplore a new project.\n1\n')
+        report = json.loads(result.stdout)
+        answers, _ = read_configuration(self.project)
+        self.assertEqual(report['status'], 'initialized')
+        self.assertEqual((answers['chat_language'], answers['documentation_language']), ('English', 'Spanish'))
+        self.assertEqual(answers['native_tools'], ['codex'])
+        self.assertEqual(missing_answers(answers), [])
+        self.assertIn('scope', missing_answers(answers, include_deferred=True))
+        for key in ('hld_approval', 'lld_approval', 'verification_checks', 'commit_policy', 'push_policy',
+                    'delegation_scope', 'cost_policy', 'runtime_profile'):
+            self.assertIn(key, report['deferred_decisions'])
+            self.assertIsNone(answers[key])
+            self.assertNotIn(key + ':', result.stderr)
+        self.assertFalse((self.project / '.codex').exists())
+        self.assertIn('Pending decision', (self.project / 'docs/design/HLD.md').read_text())
+        self.assertIn('grant no authority', (self.project / 'AGENTS.md').read_text())
+        repeated = self.tool('init', self.project, '--non-interactive')
+        self.assertEqual(json.loads(repeated.stdout)['deferred_decisions'], report['deferred_decisions'])
+
+    def test_custom_tool_selection_and_resolving_one_deferred_decision(self):
+        self.install()
+        self.tool('init', self.project, '--interactive',
+                  input_text='English\nEnglish\nHarness\nExplore.\n5\n["claude"]\n')
+        answers, _ = read_configuration(self.project)
+        self.assertEqual(answers['native_tools'], ['claude'])
+        # Answer files resolve prior deferrals without silently replacing project docs.
+        self.answer_file.write_text(json.dumps({'verification_checks': ['Run agreed checks.']}))
+        self.initialize(expected=2)
+        answers, _ = read_configuration(self.project)
+        self.assertNotIn('verification_checks', answers['deferred_decisions'])
+        self.assertIsNone(answers['commit_policy'])
+
+    def test_quick_setup_dry_run_saves_no_answers_ignore_rules_or_policies(self):
+        self.install()
+        result = self.tool('init', self.project, '--interactive', '--dry-run',
+                           input_text='\n\nHarness\nExplore.\n4\n')
+        report = json.loads(result.stdout)
+        self.assertEqual(report['status'], 'planned')
+        self.assertIn('commit_policy', report['deferred_decisions'])
+        self.assertFalse(self.project.exists())
+
+    def test_advanced_setup_revisits_deferred_decisions_and_installs_confirmed_adapters(self):
+        self.install()
+        self.tool('init', self.project, '--interactive', input_text='\n\nHarness\nExplore.\n1\n')
+        pending = self.tool('init', self.project, '--advanced', '--non-interactive', expected=2)
+        report = json.loads(pending.stdout)
+        keys = [q['key'] for q in report['questions']]
+        self.assertIn('commit_policy', keys)
+        self.assertNotIn('name', keys)
+        commit = next(q for q in report['questions'] if q['key'] == 'commit_policy')
+        self.assertTrue(any(option.get('action') == 'defer' for option in commit['options']))
+        result = self.tool('init', self.project, '--advanced', '--non-interactive',
+                           '--answers', self.answer_file, expected=2)
+        answers, _ = read_configuration(self.project)
+        self.assertEqual(answers['deferred_decisions'], [])
+        self.assertTrue((self.project / '.codex/agents/implementer.toml').exists())
+        self.assertEqual(answers['commit_policy'], self.answers['commit_policy'])
+        self.assertEqual(json.loads(result.stdout)['status'], 'needs_reconciliation')
+
+    def test_advanced_wizard_can_defer_every_optional_decision_and_finish(self):
+        self.install()
+        from scripts.initialize_project import BASIC_FIELDS
+        answers = {key: self.answers[key] for key in BASIC_FIELDS}
+        self.answer_file.write_text(json.dumps(answers))
+        result = self.tool('init', self.project, '--answers', self.answer_file, '--advanced', '--interactive',
+                           input_text='later\n' * 30)
+        saved, _ = read_configuration(self.project)
+        self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
+        self.assertIn('commit_policy', saved['deferred_decisions'])
+        self.assertIsNone(saved['commit_policy'])
+
+    def test_language_options_reject_confirmation_and_repair_legacy_yes_preference(self):
+        self.install()
+        path = self.prefix / 'preferences.json'
+        path.write_text(json.dumps(dict(schema_version=1, chat_language='English', documentation_language='yes')))
+        result = self.install(languages=False, extra=('--interactive',), input_text='yes\n6\nen-US\n')
+        self.assertEqual(result['language_preferences'], {'chat_language': 'English', 'documentation_language': 'en-US'})
+        self.assertEqual(json.loads(path.read_text())['documentation_language'], 'en-US')
+
+    def test_advanced_custom_commit_policy_and_plain_text_verification_check(self):
+        self.install()
+        self.answer_file.write_text(json.dumps({key: value for key, value in self.answers.items()
+                                               if key not in {'verification_checks', 'commit_policy'}}))
+        result = self.tool('init', self.project, '--advanced', '--interactive', '--answers', self.answer_file,
+                           input_text='1\nRun the agreed test suite.\n4\nOnly commit when I say ship.\n')
+        self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
+        answers, _ = read_configuration(self.project)
+        self.assertEqual(answers['verification_checks'], ['Run the agreed test suite.'])
+        self.assertEqual(answers['commit_policy'], 'Only commit when I say ship.')
+        self.assertFalse((self.project / '.git').exists())
+
+    def test_quick_setup_does_not_discard_partially_supplied_runtime_settings(self):
+        self.install()
+        partial = dict(self.answers, runtime_profile='explicit',
+                       runtime_settings={'codex': {'implementer': {'model': 'confirmed-model'}}})
+        self.answer_file.write_text(json.dumps(partial))
+        result = self.initialize(expected=2)
+        self.assertEqual([question['key'] for question in result['questions']], ['runtime_settings'])
+        saved, _ = read_configuration(self.project)
+        self.assertEqual(saved['runtime_settings'], partial['runtime_settings'])
+        self.assertNotIn('runtime_settings', saved.get('deferred_decisions', []))
 
     def test_unrelated_command_is_not_overwritten(self):
         self.bin.mkdir()
