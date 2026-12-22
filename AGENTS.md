@@ -22,6 +22,8 @@ SPDX-License-Identifier: MIT
 
 ## Repository Scope
 
+- Gitea is the canonical repository; GitHub is its publication replica. Follow `docs/repository-mirroring.md`, verify local push destinations, and check both remote results before reporting synchronized publication. Local dual-push configuration is not proof of a server-side mirror.
+
 - Maintain reusable templates in `templates/`, shared rules in `rules/`, agent definitions in `agents/`, and examples in `examples/`.
 - Follow `rules/project-initialization.md` when initializing a consuming project, not when maintaining this template repository.
 - Keep this repository's instructions and permissions separate from generated instructions. Use `templates/AGENTS.md` for consuming projects instead of copying this root file.

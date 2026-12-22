@@ -7,6 +7,8 @@ SPDX-License-Identifier: MIT
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
+Hosted on Gitea with a [GitHub replica](https://github.com/MarioCorona/agent-project-template). See [repository synchronization](docs/repository-mirroring.md) for the current dual-push checkout, server-side mirror setup, and GitHub installation commands.
+
 The toolkit includes specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](docs/design/guardian-proposal.md) has a [local controller](docs/guardian-controller.md), [authorized runtime planner](docs/guardian-routing.md), and [foreground launcher](docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has fake-process coverage and one [authenticated Codex smoke validation](docs/guardian-live-validation.md). One [authenticated Claude Code exec validation](docs/claude-exec-live-validation.md) completed on Windows and passed independent handoff verification. Native named-agent discovery remains unverified.
 
 ## Quick Start
