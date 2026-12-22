@@ -783,6 +783,24 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.initialize()
         self.assertEqual(json.loads((self.project / '.agents-monitor.json').read_text())['toolkit']['version'], VERSION)
 
+    def test_legacy_migration_verifies_an_older_human_release(self):
+        declaration = self.source / 'scripts/toolkit_version.py'
+        current = declaration.read_text()
+        declaration.write_text(current.replace("VERSION = '" + VERSION + "'", "VERSION = '0.9.0'"))
+        first = self.install()
+        self.initialize()
+        path = self.project / '.agents-monitor.json'
+        record = json.loads(path.read_text())
+        record.pop('generated_files')
+        path.write_text(json.dumps(record))
+        declaration.write_text(current)
+        second = self.install()
+        self.assertEqual(first['version'], '0.9.0')
+        self.assertEqual(second['version'], VERSION)
+        result = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual(result['baseline'], 'verified_older_snapshot')
+
     def test_diagnostics_observe_without_creating_ledger_or_changing_project(self):
         self.install()
         self.initialize()

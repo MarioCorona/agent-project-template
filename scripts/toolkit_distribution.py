@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Offline, versioned toolkit installation using only the Python standard library."""
 
+import ast
 import hashlib
 import json
 import os
@@ -171,6 +172,28 @@ def fingerprint(file_hashes):
     return hashlib.sha256(json.dumps(file_hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def release_identity(root):
+    """Read the inspected payload's declaration, including historical snapshots.
+
+    Never compare an older snapshot to the running tool's version constants or
+    execute historical code just to read release metadata.
+    """
+    path = Path(root) / 'scripts/toolkit_version.py'
+    if not path.exists():
+        return {}
+    values = {}
+    for node in ast.parse(path.read_text(encoding='utf-8')).body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in {'VERSION', 'COMPATIBILITY_VERSION'}:
+                require(name not in values, 'Duplicate toolkit release declaration')
+                values[name] = ast.literal_eval(node.value)
+    require(isinstance(values.get('VERSION'), str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', values['VERSION']) and
+            type(values.get('COMPATIBILITY_VERSION')) is int and values['COMPATIBILITY_VERSION'] > 0,
+            'Invalid toolkit release declaration')
+    return dict(version=values['VERSION'], compatibility_version=values['COMPATIBILITY_VERSION'])
+
+
 def describe(root=ROOT, files=None):
     root = Path(root)
     files = collect(root) if files is None else files
@@ -183,8 +206,10 @@ def describe(root=ROOT, files=None):
         require(isinstance(record, dict) and type(record.get('schema_version')) is int and
                 record.get('schema_version') == 1 and record.get('files') == file_hashes and
                 record.get('content_sha256') == digest, 'Installed toolkit snapshot has changed or is incomplete')
-        require(record.get('version', VERSION) == VERSION and
-                record.get('compatibility_version', COMPATIBILITY_VERSION) == COMPATIBILITY_VERSION,
+        identity = release_identity(root)
+        require(all(record.get(key, value) == value and type(record.get(key, value)) is type(value)
+                    for key, value in identity.items()) and
+                not (set(record) & {'version', 'compatibility_version'} - set(identity)),
                 'Installed toolkit release metadata differs from its implementation')
         return record
     revision = None
@@ -194,7 +219,7 @@ def describe(root=ROOT, files=None):
         if result.returncode == 0:
             revision = result.stdout.strip()
     return dict(schema_version=1, content_sha256=digest, source_revision=revision,
-                version=VERSION, compatibility_version=COMPATIBILITY_VERSION,
+                **release_identity(root),
                 source_repository=source_repository(root), repository_sources=repository_sources(root), files=file_hashes)
 
 

@@ -16,7 +16,7 @@ SPDX-License-Identifier: MIT
 
 The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
 
-Stable commands select `release/v1.0.1`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Protect release branches against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+Stable commands select `release/v1.0.1`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
 
 Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
 
@@ -24,7 +24,8 @@ Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare th
 
 ## 1.0.1
 
-+- Normalize tracked text to LF across checkout platforms while retaining CRLF for batch files.
++- Verify historical release metadata against the inspected snapshot, preserving legacy migrations across human versions.
+- Normalize tracked text to LF across checkout platforms while retaining CRLF for batch files.
 +- Fix Windows writer-lock contention and run simulated Python hosts through the interpreter.
 +- Use cooperative owned-run interruption for recovery fixtures on hosts without an attached console.
 +- Compare Git ignore paths through its NUL-delimited protocol and avoid testing an identical public copy twice.
