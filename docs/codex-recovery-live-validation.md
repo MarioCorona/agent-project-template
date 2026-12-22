@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Native Fresh-Context Recovery Validation
 
 Date: 2026-10-21. Codex CLI: 0.163.0. Toolkit baseline: `0967928e58291b1d2deb9a0a1a2e24a9654489ae`. The recovery harness is published alongside this record.

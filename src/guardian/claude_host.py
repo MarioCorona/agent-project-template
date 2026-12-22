@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Bounded stdio Claude Code stream host; model operations are always explicit.
 
 Implements the accepted design in docs/design/claude-host-bridge-proposal.md using only

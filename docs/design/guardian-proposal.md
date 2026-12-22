@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Guardian Workflow Proposal
 
 - Status: Accepted design baseline

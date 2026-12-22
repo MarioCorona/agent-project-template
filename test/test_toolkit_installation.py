@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Exercise installed commands independently of the downloaded checkout."""
 
 import json
@@ -62,6 +64,9 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.source.rename(self.base / 'download-moved')
         version = json.loads(self.tool('--version').stdout)
         self.assertEqual(version['content_sha256'], installed['content_sha256'])
+        self.assertEqual((Path(installed['snapshot']) / 'LICENSE').read_bytes(), (ROOT / 'LICENSE').read_bytes())
+        audit = self.run_command([sys.executable, str(Path(installed['snapshot']) / 'scripts/validate_licenses.py')])
+        self.assertIn('PASS', audit.stdout)
         result = self.initialize()
         self.assertEqual(result['status'], 'initialized')
         self.assertEqual(result['model_calls'], 0)

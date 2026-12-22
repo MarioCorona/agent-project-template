@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Isolated Semantic Retention Diagnostic
 
 This fixture-specific experiment asks whether selected facts from the accepted host smoke conversation survive native compaction. It uses a read-only fork of the already completed compaction diagnostic and sends one explicit diagnostic turn. It never compacts again or resumes application work. User authorization and a resource bound are required; existing smoke and compaction allowances do not grant standing authority to launch more tests.

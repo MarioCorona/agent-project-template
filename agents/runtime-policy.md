@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Runtime Selection Policy
 
 Role instructions are provider-neutral Markdown. They do not install native agents, assign tool permissions, or select a runtime model by themselves.

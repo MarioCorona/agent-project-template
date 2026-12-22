@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Exercise a standalone one-command download/install through real Git and shells."""
 
 import json

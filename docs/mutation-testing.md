@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Mutation-Testing Review
 
 The mutation-tester specialist diagnoses test effectiveness independently of the implementer and tester. Its canonical instructions are in agents/mutation-tester.md; consuming projects receive them at docs/agents/mutation-tester.md. Provider wrappers inherit their host settings.

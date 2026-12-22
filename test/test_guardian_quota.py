@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Shared account policy, freshness, reset epochs, and read-only transport tests."""
 
 import copy

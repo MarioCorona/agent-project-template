@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """One bounded semantic diagnostic on an already compacted, read-only history fork."""
 
 import argparse

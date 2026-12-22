@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Project binding for shared quota gates, context hooks, and recovery saves."""
 
 import json

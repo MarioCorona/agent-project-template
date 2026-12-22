@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Install Once, Initialize Each Project
 
 The toolkit provides a user-local installer and the `agents-monitor init` command. Python 3.11 or later is required. The local installer and initializer use only the standard library; they make no network/model calls, start no monitor, run no configured verification commands, and perform no Git initialization, commit or push in the consuming project. The optional standalone bootstrap uses Git to download the toolkit before running that local installer.
@@ -42,6 +47,8 @@ python3 scripts/install.py
 ```
 
 The installer copies the templates, role contracts, shared rules, documentation, examples, scripts and guardian engine into an independent snapshot. The original download may then be moved or removed. Root maintenance instructions from `AGENTS.md` are not used as consuming-project instructions.
+
+Each snapshot includes the complete MIT `LICENSE` and per-file SPDX notices, including sidecars for JSON examples. Initialization retains notices in reused files and copies the full toolkit license to `docs/licenses/agents-monitor/LICENSE`. It preserves the application's root license. See the [licensing guide](licensing.md) for scope and generated-file behavior.
 
 On Linux/macOS, snapshots default to `~/.local/share/agents-monitor/versions/<content-sha256>/` and the command defaults to `~/.local/bin/agents-monitor`. The installer reports the exact command path. If its directory is absent from the current shell's `PATH`, use that path directly or add it yourself, for example:
 

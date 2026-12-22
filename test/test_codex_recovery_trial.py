@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Public recovery trial preparation and fake-native full flow, without real models."""
 
 import json

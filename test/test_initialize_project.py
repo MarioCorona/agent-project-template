@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Exercise bootstrap persistence, preservation, and actual generated projects."""
 
 import copy
@@ -52,6 +54,9 @@ class InitializationTests(unittest.TestCase):
         self.assertEqual(result['answers']['name'], 'Saved Name')
         self.assertNotIn('name', [q['key'] for q in result['questions']])
         self.assertEqual(list(self.target.iterdir()), [self.target / 'PROJECT_CONFIG.md'])
+        config = (self.target / 'PROJECT_CONFIG.md').read_text()
+        self.assertIn('SPDX-License-Identifier: MIT', config)
+        self.assertIn('Permission is hereby granted, free of charge', config)
         self.cli('apply', expected=1)
         self.assertFalse((self.target / 'src').exists())
 
@@ -91,6 +96,27 @@ class InitializationTests(unittest.TestCase):
         self.assertIn('README.md', result['preserved'])
         self.assertEqual((self.target / 'README.md').read_text(), 'Existing project notes\n')
         self.assertEqual((self.target / 'src/custom.txt').read_text(), 'Keep me\n')
+
+    def test_toolkit_license_is_copied_without_changing_application_license(self):
+        self.target.mkdir()
+        (self.target / 'LICENSE').write_text('Application license selected by its owner.\n')
+        self.configure()
+        self.cli('apply')
+        self.assertEqual((self.target / 'LICENSE').read_text(), 'Application license selected by its owner.\n')
+        self.assertEqual((self.target / 'docs/licenses/agents-monitor/LICENSE').read_bytes(),
+                         (REPOSITORY / 'LICENSE').read_bytes())
+        for name in ('AGENTS.md', 'README.md', 'docs/agents/tester.md', 'scripts/validate_adapters.py',
+                     '.claude/agents/tester.md', '.codex/agents/tester.toml'):
+            self.assertIn('SPDX-License-Identifier: MIT', (self.target / name).read_text())
+
+    def test_existing_namespaced_license_is_preserved_for_reconciliation(self):
+        self.configure()
+        path = self.target / 'docs/licenses/agents-monitor/LICENSE'
+        path.parent.mkdir(parents=True)
+        path.write_text('Existing notice requiring reconciliation.\n')
+        result = self.cli('apply', expected=2)
+        self.assertIn('docs/licenses/agents-monitor/LICENSE', result['preserved'])
+        self.assertEqual(path.read_text(), 'Existing notice requiring reconciliation.\n')
 
     @requires_symlinks
     def test_symlink_preflight_prevents_all_generation(self):

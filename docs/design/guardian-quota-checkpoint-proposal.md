@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Shared Quota Monitoring and Resumable Checkpoints
 
 - Status: Accepted implementation baseline; monitoring remains opt-in per project.

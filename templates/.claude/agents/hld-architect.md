@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "hld-architect"
 description: "Writes or amends the high-level design and assigned domain rules; use for architecture and HLD audit repairs."
 tools: Read, Grep, Glob, Write, Edit, Bash

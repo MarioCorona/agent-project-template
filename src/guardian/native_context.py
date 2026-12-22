@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Versioned native context reporting; never reinterpret cumulative accounting.
 
 Codex 0.179.0's TUI explicitly defines last.totalTokens as its latest active

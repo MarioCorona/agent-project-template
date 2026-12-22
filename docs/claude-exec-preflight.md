@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Claude Code Exec Preflight and Bounded Trial
 
 This harness validates one authenticated Claude Code invocation through the default `exec` launcher transport. It mirrors the [Codex host trial](codex-host-preflight.md) but has fewer observables: Claude Code exposes no account quota API, so the trial records only CLI-reported usage and cost.

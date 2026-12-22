@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Opt-in, budgeted fresh-context recovery without invented occupancy measurements."""
 
 import hashlib

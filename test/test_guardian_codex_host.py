@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Owned App Server protocol, explicit compaction, and launcher bridge without models."""
 
 from dataclasses import replace

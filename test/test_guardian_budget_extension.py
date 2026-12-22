@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Explicit budget decisions preserve lineage, reservations and verification gates."""
 import json
 import hashlib

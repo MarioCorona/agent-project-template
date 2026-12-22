@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Role-specific context policy, native requests, and verifiable host handoffs."""
 
 import json

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Inspect, configure, and initialize projects without overwriting existing work."""
 
 import argparse
@@ -196,7 +198,14 @@ def configuration_text(answers, existing):
         before, rest = existing.split(START, 1)
         _, after = rest.split(END, 1)
         return before + block + after
-    prefix = existing if existing else '# Project Configuration\n\n'
+    # A partial configuration can be shared before apply installs the separate notice.
+    # Keep its original toolkit boilerplate self-contained; existing user notes are preserved.
+    if existing:
+        prefix = existing
+    else:
+        license_text = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8').strip()
+        prefix = ('<!--\nSPDX-FileCopyrightText: 2026 Mario Corona\nSPDX-License-Identifier: MIT\n\n' +
+                  license_text + '\n-->\n\n# Project Configuration\n\n')
     return prefix.rstrip() + '\n\n## Saved Initialization Answers\n\nThe managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. All prose answers must be recorded in English. Preferences may change at any time.\n\n' + block + '\n'
 
 
@@ -227,6 +236,7 @@ def render_files(answers):
     files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text(encoding='utf-8')
     files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text(encoding='utf-8')
     files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
+    files['docs/licenses/agents-monitor/LICENSE'] = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8')
     readme = files['README.md'].replace('<Project Name>', answers['name'])
     readme = readme.replace('<Describe the purpose and initial scope from the confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'])
     readme = readme.replace('<Document prerequisites, setup, and run commands once technologies are selected.>', 'Selected technologies: ' + answers['technologies'] + '\n\nDeferred technology decisions: ' + answers['deferred_technologies'] + '\n\nSetup and run commands remain to be documented from the selected toolchain.')

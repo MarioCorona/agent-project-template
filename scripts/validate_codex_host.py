@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Prepare an isolated fixture; a live model launch requires explicit opt-in."""
 
 import argparse

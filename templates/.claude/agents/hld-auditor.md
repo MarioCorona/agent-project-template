@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "hld-auditor"
 description: "Independently audits an identified HLD revision and applicable domain rules; writes evidence-based audit reports."
 tools: Read, Grep, Glob, Write, Bash

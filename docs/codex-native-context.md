@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Versioned Codex Native Context Reports
 
 `launch --context-source codex-native` connects the installed Codex App Server's active-context report to the host adapter and optional automatic compaction cycle. It is opt-in and currently supports only inspected Codex CLI 0.179.0. The default `external` source keeps accounting separate from context and requires trusted host measurements.

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Testing Guide
 
 This is a project-specific guide to complete after the stack and verification requirements are confirmed. It supplies no executable commands or implicit delivery defaults. Approved designs own expected behavior; actual runner configuration owns executable command behavior. Report and reconcile disagreements instead of silently choosing whichever passes.

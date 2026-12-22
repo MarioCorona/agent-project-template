@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Owned App Server bridge for the guardian launcher; never a standalone watchdog."""
 
 import argparse

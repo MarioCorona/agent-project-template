@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 # Model and reasoning effort intentionally inherit host settings.
 name = "mutation-tester"
 description = "Independently diagnoses test effectiveness with isolated mutation testing and reproducible findings; does not repair source or tests."

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Read-only native host inspection; never creates a thread or model turn."""
 
 import time

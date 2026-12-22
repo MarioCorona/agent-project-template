@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 # Model and reasoning effort intentionally inherit host settings.
 name = "requirements-analyst"
 description = "Writes or amends docs/design/requirements.md by interviewing the user one question at a time; use before high-level design."

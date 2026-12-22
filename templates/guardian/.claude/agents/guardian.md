@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "guardian"
 description: "Diagnoses stalled agent tasks and recommends bounded recovery and authorized runtime profiles on demand."
 tools: Read, Grep, Glob, Write, Bash

@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Isolated Native Compaction Diagnostic
 
 This diagnostic validates a native compaction event on a read-only fork of the completed App Server smoke conversation. It does not start another agent work turn, generate filler context, resume the accepted smoke assignment, or grant production continuation. The source report and its acceptance remain separate evidence.

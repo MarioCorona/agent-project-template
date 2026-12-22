@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Check that invalid adapters and missing dependencies cannot pass validation."""
 
 from pathlib import Path

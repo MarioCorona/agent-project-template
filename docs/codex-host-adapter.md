@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Codex App Server Host Adapter
 
 The optional App Server transport runs a counted Codex assignment through the existing guardian launcher. It records native thread/turn identity, resolved runtime settings, scoped token accounting, and observed compaction events. It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport and Claude launcher are unchanged.

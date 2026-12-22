@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 # Model and reasoning effort intentionally inherit host settings.
 name = "requirements-auditor"
 description = "Independently audits an identified requirements revision for testability, traceability, and scope coverage; writes evidence-based audit reports."

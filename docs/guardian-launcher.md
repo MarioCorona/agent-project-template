@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Guardian Launcher
 
 The default `exec` transport of the foreground launcher executes an explicitly reserved runtime plan in a fresh Codex CLI or Claude Code process. It applies the requested profile, emits host liveness observations without extra model turns, and stops its child process tree when a run or verified-progress deadline expires. It uses Python 3.11+ standard-library modules on Linux and Windows (see [Platforms](#platforms)).

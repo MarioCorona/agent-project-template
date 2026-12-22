@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Claude Stream Host Live Validation (Linux)
 
 Two separately authorized Linux `host` attempts on 2026-11-11, both interrupted at their 60-second deadline. The first encountered a sandbox network blocker; the second performed real model/tool work and wrote a report outside the sandbox. Neither established successful host completion or an accepted handoff. Both used Linux kernel `6.12.101+deb13-amd64`, CPython 3.13.5, Claude Code 2.1.316, and claude.ai authentication.

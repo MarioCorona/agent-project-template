@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Shared Quota, Context, and Checkpoint Monitor
 
 The monitor adds account-wide admission control, a separate conversation-context hook, and mechanical recovery saving to the existing [launcher](guardian-launcher.md). It implements the accepted [quota/checkpoint design](design/guardian-quota-checkpoint-proposal.md) using Python 3.11+ standard-library file locking and process control on Linux and Windows (see the launcher guide's platform notes). It makes no model call to evaluate thresholds, save state, or perform Git preservation.

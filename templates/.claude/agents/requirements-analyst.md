@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "requirements-analyst"
 description: "Writes or amends docs/design/requirements.md by interviewing the user one question at a time; use before high-level design."
 tools: Read, Grep, Glob, Write, Edit, Bash

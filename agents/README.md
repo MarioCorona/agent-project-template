@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Agents
 
 Reusable responsibilities and collaboration rules for a coordinating session and specialist roles. This contract defines behavior; it does not claim that provider adapters or model settings have been installed. Do not launch parallel agents unless the user and host instructions authorize delegation.

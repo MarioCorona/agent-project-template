@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Offline, versioned toolkit installation using only the Python standard library."""
 
 import hashlib
@@ -80,9 +82,10 @@ def collect(root):
             require(not path.is_symlink(), 'Toolkit payload cannot contain symlinks: ' + str(relative))
             if path.is_file():
                 files[relative.as_posix()] = path.read_bytes()
-    readme = root / 'README.md'
-    require(readme.is_file() and not readme.is_symlink(), 'Missing toolkit README.md')
-    files['README.md'] = readme.read_bytes()
+    for name in ('README.md', 'LICENSE'):
+        path = root / name
+        require(path.is_file() and not path.is_symlink(), 'Missing toolkit ' + name)
+        files[name] = path.read_bytes()
     return files
 
 

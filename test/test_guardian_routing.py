@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Verify explicit runtime authorization, atomic reservations, and immutable plans."""
 
 import copy

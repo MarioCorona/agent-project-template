@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Opt-in, bounded file exchange with a trusted occupied-context host.
 
 This is a local host contract, not a Codex wire-protocol extension. The host

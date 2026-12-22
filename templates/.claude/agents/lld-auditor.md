@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "lld-auditor"
 description: "Independently audits a target LLD, its governing requirements, and relevant provider and consumer contracts."
 tools: Read, Grep, Glob, Write, Bash

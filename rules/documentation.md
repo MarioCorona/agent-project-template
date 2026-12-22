@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Documentation Rules
 
 Use lowercase names for all project directories. Write all documentation in English. Distinguish confirmed facts from assumptions and open decisions. Adapt templates to the project and explain when a section is not applicable rather than inventing content.

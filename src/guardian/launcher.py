@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Foreground, single-host execution of an explicitly reserved runtime plan."""
 
 import hashlib

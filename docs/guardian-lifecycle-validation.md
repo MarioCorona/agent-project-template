@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Simulated Guardian Lifecycle Validation
 
 The reproducible integration test exercises public CLI commands across separate processes, a fake model executable, and real temporary Git repositories. It connects the launcher, shared quota registry, compaction protocol, checkpoint writer, and continuation flow without model calls or network remotes.

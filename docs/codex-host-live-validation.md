@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Codex App Server Live Smoke Validation
 
 Date: 2026-10-21. Toolkit revision under test: `6260bd0f709f46d1e54f262fa5c06845c2231889`.

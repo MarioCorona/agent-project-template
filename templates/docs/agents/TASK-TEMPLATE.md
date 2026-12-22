@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Task Assignment and Handoff: <Task ID>
 
 This is a reusable template, not an active assignment or an authorization to delegate. Complete the assignment before work and the handoff afterward. The coordinator assigns identifiers and shared files before concurrent work starts.

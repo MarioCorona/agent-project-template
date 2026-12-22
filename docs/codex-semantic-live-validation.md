@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Native Semantic Retention Live Validation
 
 Date: 2026-10-21. Local Codex CLI: 0.163.0. Baseline revision: `0c7f81b6433c4933641de316e552e4ab19bdc8ee`, with the semantic diagnostic implementation published alongside this record.

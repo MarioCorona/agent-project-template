@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Public-CLI lifecycle with fake models and real temporary local Git remotes."""
 
 import hashlib

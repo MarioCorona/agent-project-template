@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 # Model and reasoning effort intentionally inherit host settings.
 name = "hld-architect"
 description = "Writes or amends the high-level design and assigned domain rules; use for architecture and HLD audit repairs."

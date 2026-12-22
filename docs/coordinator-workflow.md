@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Coordinator Workflow in a Consuming Project
 
 How to run design-first, delegated work in a project that was initialized from this toolkit, from a Claude Code session opened **inside that project**. The toolkit repository itself stays closed; every command references it by absolute path. The worked example is `C:\Dev\GitRepos\machine-application` on Windows; replace paths for other projects or hosts.

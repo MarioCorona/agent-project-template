@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Launcher `host` transport with the Claude stream bridge and a fake CLI; no model calls."""
 
 from dataclasses import replace

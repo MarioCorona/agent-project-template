@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Mutation-role integration, legacy policy preservation and isolated fake launches."""
 
 import copy

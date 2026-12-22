@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Shared account observations and deterministic quota admission; no inference."""
 
 from contextlib import contextmanager

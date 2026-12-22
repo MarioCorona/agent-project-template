@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "requirements-auditor"
 description: "Independently audits an identified requirements revision for testability, traceability, and scope coverage; writes evidence-based audit reports."
 tools: Read, Grep, Glob, Write, Bash

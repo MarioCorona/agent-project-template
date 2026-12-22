@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Bounded stdio App Server client; model operations are always explicit."""
 
 from collections import deque

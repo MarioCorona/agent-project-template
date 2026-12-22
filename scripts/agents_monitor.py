@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Initialize consuming projects with a shared, versioned toolkit and no model calls."""
 
 import argparse

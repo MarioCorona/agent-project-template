@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Bounded, read-only Codex account quota transport. Never starts a model turn."""
 
 import json

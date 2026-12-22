@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Guardian Controller: Local Checkpoint Implementation
 
 This is the first deterministic implementation of the [accepted guardian v1 design](design/guardian-proposal.md). It registers work and runs, receives compact events, checks liveness and progress separately, protects launch allowances, and persists state in SQLite. It uses only Python 3.11+ standard-library modules. No model, provider API, network service, subprocess, or external cancellation is used by the controller.

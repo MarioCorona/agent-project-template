@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Mechanical preservation, shared gates, and real temporary Git remote checks."""
 
 import json

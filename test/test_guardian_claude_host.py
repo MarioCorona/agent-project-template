@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Owned Claude stream protocol handling with a fake CLI; no model calls."""
 
 import json

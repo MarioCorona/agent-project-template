@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Codex Native Context Reporting Live Validation
 
 Date: 2026-12-21. Toolkit revision: `a673b5891ebf90c97bd81aff34a0592450c716a9`. Local Codex CLI: 0.179.0.

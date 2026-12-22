@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Automatic Codex Compaction at Work Boundaries
 
 The opt-in App Server bridge closes the supervised cycle: obtain actual occupied-context measurements from a trusted host, validate a durable handoff, request native compaction, obtain post-compaction measurement and semantic revalidation, and continue the original assignment in the same thread. End-to-end tests use separate simulated App Server and context-host processes. The optional native reporting source has a separate [live validation](codex-native-context-live-validation.md); independent full-context measurement and real production continuation are not established by the simulated cycle.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Replay supervision failures with a deterministic clock and real SQLite state."""
 
 from dataclasses import replace

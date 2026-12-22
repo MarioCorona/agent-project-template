@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Exercise real child supervision with fake CLIs and no model calls."""
 
 from dataclasses import replace

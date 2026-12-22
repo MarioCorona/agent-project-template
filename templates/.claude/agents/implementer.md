@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "implementer"
 description: "Implements approved LLD contracts in assigned source and workspace files; reports verification and design defects."
 tools: Read, Grep, Glob, Write, Edit, Bash

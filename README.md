@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Agent Project Templates
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
@@ -21,6 +26,10 @@ agents-monitor init /path/to/my-project
 ```
 
 The terminal wizard asks only missing configuration questions. For agent/script use, pass `--answers /path/to/confirmed-answers.json --non-interactive`; use `--dry-run` to preview without writing. Existing project files and saved preferences are preserved. Initialization makes no model calls and starts no monitor.
+
+## License
+
+Code, documentation, templates, adapters and examples are available under the [MIT License](LICENSE), copyright 2026 Mario Corona. Installed snapshots and generated projects retain the toolkit notices. A consuming project's own application license remains its owner's decision; see [licensing and generated files](docs/licensing.md).
 
 See the [installation guide](docs/installation.md) for command paths and `PATH` setup, Windows, versioned snapshots, project pins, partial configuration, and the shared `agents-monitor guardian` CLI.
 
@@ -56,6 +65,7 @@ Validate the repository adapters with Python 3.11 or later:
 
 ```sh
 python3 scripts/validate_adapters.py
+python3 scripts/validate_licenses.py
 python3 -m unittest discover -s test -v
 ```
 

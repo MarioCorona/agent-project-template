@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Isolated Native Recovery Trial
 
 This harness combines a deterministic source interruption with one authenticated Codex specialist recovery. Only the successor uses a real model. This distinction keeps the experiment within a single authorized native work turn while exercising real process cancellation, file preservation, checkpoint commit/push, persistent budgets, a fresh native conversation, and independent result verification.

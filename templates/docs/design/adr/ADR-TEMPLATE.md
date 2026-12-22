@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # ADR-<Number>: <Decision Title>
 
 - Status: <Proposed | Accepted | Rejected | Superseded>

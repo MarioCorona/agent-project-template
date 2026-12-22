@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Install one independent toolkit snapshot and a user-local agents-monitor command."""
 
 import argparse

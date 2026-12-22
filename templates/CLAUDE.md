@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Project Instructions
 
 Read root `AGENTS.md` and `PROJECT_CONFIG.md` before project work. They contain the shared instructions and saved project preferences; this file does not replace them or grant additional permissions.

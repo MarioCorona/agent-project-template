@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Project Bootstrap CLI
 
 This guide describes the low-level `initialize_project.py` interface. The agent conducts its configuration conversation, in Spanish by default, and records prose answers in English. This low-level CLI inspects persisted answers and applies file operations; it never prompts on stdin, executes configured commands, runs a model, commits, or pushes. Python 3.11 or later is required; the CLI uses only the standard library.
@@ -38,6 +43,8 @@ python3 scripts/initialize_project.py apply --target /path/to/project
 ```
 
 Apply requires complete applicable configuration. The dry run plans file operations without writing. Apply creates missing directories and files and classifies existing files as `unchanged` or `preserve`; it never replaces a differing project file. Destination symlinks and file/directory collisions are rejected during preflight, before generation. This is an initializer, not a transactional deployment system; an unexpected I/O failure may leave safely created files that a later run can inspect and complete.
+
+Reused toolkit files retain their MIT/SPDX notices. Apply copies the complete toolkit `LICENSE` to `docs/licenses/agents-monitor/LICENSE`; differing existing notices are preserved for reconciliation. A new `PROJECT_CONFIG.md` embeds the full toolkit notice so partial configuration is self-contained. Existing project notes and the application's root `LICENSE` are preserved; initialization does not choose an application license.
 
 The generated requirements document and HLD remain `Draft`; the requirements document carries the configured purpose and scope and no elicited requirement. Purpose, scope, technologies, and completion requirements are populated where confirmed; architecture, setup details, and other unmade design decisions remain explicitly unfinished. Individual LLDs, ADRs, and audit reports are not fabricated. Their reusable templates are copied as templates, not approved records.
 

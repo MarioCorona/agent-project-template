@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Claude exec trial preparation and fake-CLI full flow, without real models."""
 
 import json

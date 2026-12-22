@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Role thresholds, preserved sources, bounded recovery, and native CLI arguments."""
 
 import copy

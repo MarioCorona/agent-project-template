@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "tester"
 description: "Develops and runs independent tests from approved contracts; reports coverage, reproducible defects, and check results."
 tools: Read, Grep, Glob, Write, Edit, Bash

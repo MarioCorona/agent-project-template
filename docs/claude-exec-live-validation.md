@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Claude Code Exec Live Validation (Windows)
 
 Three separately authorized single-invocation attempts on 2026-11-11, all on Windows 11 with native CPython 3.13.7, Claude Code 2.1.322 (`claude.exe`), and claude.ai login. The [first](#attempt-1-interrupted) (`exec`) verified the Windows transport path and failed on workspace-trust permission gating; the [second](#attempt-2-completed-and-accepted) (`exec`, after the launcher change in `cf25aca`) completed and passed independent handoff verification; the [third](#attempt-3-host-transport-interrupted) (`host`) verified the streaming handshake and was stopped by a line bound that has since been widened.

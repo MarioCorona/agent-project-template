@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Guardian Role and Runtime Planning
 
 This increment adds [guardian instructions](../agents/guardian.md), optional provider wrappers, and a deterministic runtime planner on top of the [local controller](guardian-controller.md). It selects authorized profiles and persists requested settings without invoking a model or changing shared native configuration. Account verification, host telemetry and execution are implemented by the separate [preflight](codex-host-preflight.md), [host adapter](codex-host-adapter.md) and [launcher](guardian-launcher.md) integrations. Planning alone establishes none of those observations; automatic guardian reasoning remains future work.

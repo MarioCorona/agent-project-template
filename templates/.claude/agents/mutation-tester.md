@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "mutation-tester"
 description: "Independently diagnoses test effectiveness with isolated mutation testing and reproducible findings; does not repair source or tests."
 tools: Read, Grep, Glob, Write, Bash

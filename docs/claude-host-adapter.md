@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Claude Code Stream Host Adapter
 
 The optional `host` transport runs a counted Claude Code assignment through the existing guardian launcher with a bridge that observes the documented `stream-json` protocol and can end a turn cooperatively. It implements the accepted [host bridge design](design/claude-host-bridge-proposal.md) and parallels the [Codex App Server adapter](codex-host-adapter.md). It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport is unchanged.

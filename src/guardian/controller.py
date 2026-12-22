@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Transactional supervision; no model calls, subprocesses, or design approvals."""
 
 from contextlib import contextmanager

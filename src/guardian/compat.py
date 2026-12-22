@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Portable process-tree, pipe, lock, and interruption primitives for POSIX and Windows.
 
 Every provider host (Codex, Claude, or a future adapter) goes through these helpers so

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """Fresh-context fallback preserves quota, provenance, lineage, and finite allowances."""
 
 from dataclasses import replace

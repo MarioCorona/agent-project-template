@@ -1,4 +1,6 @@
 ---
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 name: "lld-architect"
 description: "Writes or amends scoped low-level designs from the approved HLD; use for contracts and LLD audit repairs."
 tools: Read, Grep, Glob, Write, Edit, Bash

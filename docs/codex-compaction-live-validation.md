@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Native Compaction Live Validation
 
 Date: 2026-10-21. Local Codex CLI: 0.163.0. Baseline revision: `1c1924423c094c850ca9c0dc8986fc7e5f5b7aa1`, with the diagnostic implementation published alongside this record.

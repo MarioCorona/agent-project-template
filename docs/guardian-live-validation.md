@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Guardian Codex Live Smoke Validation
 
 Date: 2026-10-18. Toolkit revision under test: `0f102a7d417cb63abfadef4a11305d79305c6d57`.

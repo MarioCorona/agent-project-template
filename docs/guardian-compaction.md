@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Bounded Context Compaction
 
 This optional policy preserves working state before context pressure interrupts a role. Percentages measure occupied conversation context, independently of account quota. Configuration does not compact the current chat or install a host hook.

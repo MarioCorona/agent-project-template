@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mario Corona
+SPDX-License-Identifier: MIT
+-->
+
 # Bounded Fresh-Context Recovery
 
 When occupied context cannot be measured reliably, a successful native compaction cannot establish recovered capacity. This optional fallback preserves the checkpoint and starts a new conversation for one bounded specialist recovery. It never declares the compacted conversation healthy or supplies invented context percentages. The existing measured-compaction path remains unchanged.

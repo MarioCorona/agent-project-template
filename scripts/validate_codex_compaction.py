@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
 """One explicitly authorized native compaction on a read-only diagnostic fork."""
 
 import argparse
