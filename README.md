@@ -50,7 +50,7 @@ See the [installation guide](docs/installation.md) for command paths and `PATH` 
 - [Codex adapter templates](templates/.codex/agents/)
 - [Claude Code adapter templates](templates/.claude/agents/)
 
-See the [runtime setup and verification guide](rules/runtime-adapters.md) for installation, model inheritance, and the distinction between static checks and confirmed runtime operation. Native discovery and execution are not yet confirmed in this environment.
+See the [runtime setup and verification guide](rules/runtime-adapters.md) for installation, model inheritance, and the distinction between static checks and confirmed runtime operation. Native named-role discovery remains unverified. Counted CLI and App Server execution have separate [recorded live validations](docs/guardian-launcher.md#validation), including explicit evidence verification; those do not establish native role discovery.
 
 Validate the repository adapters with Python 3.11 or later:
 
@@ -63,7 +63,7 @@ python3 -m unittest discover -s test -v
 
 Follow the [initialization workflow](rules/project-initialization.md). Inspect existing project context, ask only for missing preferences, and save answers in the consuming project's root `PROJECT_CONFIG.md`. Then create the structure without overwriting existing files.
 
-The agent asks the questions; the CLI saves confirmed English answers and generates files. Start with:
+The installed `agents-monitor init` command offers an English terminal wizard or accepts confirmed answer files. For an agent-led conversation, the low-level CLI saves confirmed English answers and generates files. Its individual steps remain available:
 
 ```sh
 python3 scripts/initialize_project.py inspect --target /path/to/project
@@ -80,7 +80,7 @@ The [coordinator workflow guide](docs/coordinator-workflow.md) describes how a C
 
 ## Guardian Controller
 
-Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. Initialization does not yet install or enable live guardian supervision in consuming projects.
+Use `python3 scripts/guardian.py --help` for the local checkpoint interface and the [controller guide](docs/guardian-controller.md) for a synthetic replay. The example policy under `examples/guardian/` is illustrative. The shared installation includes the guardian engine through `agents-monitor guardian`; initialization does not enable supervision in a consuming project. Project-specific configuration and explicit execution remain required.
 
 The [runtime planning guide](docs/guardian-routing.md) covers project-specific profiles, per-task selection, bounded escalation, and optional guardian adapters. Planning and rendering definitions do not launch models or alter shared runtime settings.
 
@@ -102,6 +102,7 @@ At the project root:
 
 - `AGENTS.md`
 - `PROJECT_CONFIG.md`
+- `.agents-monitor.json`: exact toolkit snapshot record when using the installed initializer.
 - `README.md`
 - `docs/`
 - `src/`: application source code.
@@ -124,7 +125,7 @@ Inside `docs/audits/`:
 
 Inside `docs/agents/`:
 
-- Shared workflow, eight specialist role instructions, and runtime policy copied from `agents/`.
+- Shared workflow, nine specialist role instructions, and runtime policy copied from `agents/`.
 
 The local `docs/design/lld/LLD-TEMPLATE.md` is a reusable template, not an actual design record. Shared documentation rules are copied to `docs/documentation-rules.md`.
 

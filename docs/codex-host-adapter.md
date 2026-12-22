@@ -2,7 +2,7 @@
 
 The optional App Server transport runs a counted Codex assignment through the existing guardian launcher. It records native thread/turn identity, resolved runtime settings, scoped token accounting, and observed compaction events. It preserves the launcher's execution claim, runtime/progress deadlines, heartbeats, final-evidence contract, and checkpoint integration. The default `exec` transport and Claude launcher are unchanged.
 
-This increment was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Automated tests use fake servers. A subsequent [authenticated smoke validation](codex-host-live-validation.md) verified one real invocation and independently accepted report; One [live compaction diagnostic](codex-compaction-live-validation.md) also verified a native item lifecycle on an isolated read-only fork; occupied-context measurement and semantic continuation remain unverified.
+The original transport was implemented against the protocol schema generated locally by Codex CLI 0.163.0 and the [official App Server documentation](https://learn.chatgpt.com/docs/app-server). Automated tests use fake servers. An [authenticated smoke validation](codex-host-live-validation.md) verified one invocation and independently accepted report; a [live compaction diagnostic](codex-compaction-live-validation.md) verified a native item lifecycle on an isolated read-only fork. The later [0.179.0 native reporting validation](codex-native-context-live-validation.md) verified active-context reports. Independent full-context measurement, measured space recovery and production continuation remain unverified.
 
 ## Launch
 

@@ -1,6 +1,6 @@
 # Guardian Role and Runtime Planning
 
-This increment adds [guardian instructions](../agents/guardian.md), optional provider wrappers, and a deterministic runtime planner on top of the [local controller](guardian-controller.md). It selects authorized profiles and persists requested settings without invoking a model or changing shared native configuration. Automatic guardian reasoning, authenticated host telemetry, account verification, and real process launch remain separate integrations.
+This increment adds [guardian instructions](../agents/guardian.md), optional provider wrappers, and a deterministic runtime planner on top of the [local controller](guardian-controller.md). It selects authorized profiles and persists requested settings without invoking a model or changing shared native configuration. Account verification, host telemetry and execution are implemented by the separate [preflight](codex-host-preflight.md), [host adapter](codex-host-adapter.md) and [launcher](guardian-launcher.md) integrations. Planning alone establishes none of those observations; automatic guardian reasoning remains future work.
 
 ## Project Authority
 
@@ -55,7 +55,7 @@ The launcher must load the definition in a task-scoped context, enforce existing
 
 The [foreground launcher](guardian-launcher.md) now consumes these plans through fresh CLI processes and task-scoped instruction arguments. It does not install named native agents. The coordinator must verify design revisions and write ownership before invoking it; observed runtime settings can remain unknown. Immutable plans and separate execution observations retain their distinct meanings.
 
-Optional guardian wrapper templates live under `templates/guardian/`, separate from the default specialist adapters. The initializer copies the guardian Markdown instructions with the other shared role documents but does not install its optional native wrappers or the controller automatically. Render them through an explicitly reserved guardian plan when integrating the host.
+Optional guardian wrapper templates live under `templates/guardian/`, separate from the default specialist adapters. The initializer copies the guardian Markdown instructions with the other shared role documents but does not install its optional native wrappers or copy the controller into the consuming project. The [shared toolkit installation](installation.md) exposes that engine through `agents-monitor guardian`; project supervision still requires explicit configuration. Render optional wrappers through an explicitly reserved guardian plan when integrating the host.
 
 ## Bounded Diagnosis
 

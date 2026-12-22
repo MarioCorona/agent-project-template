@@ -1,6 +1,6 @@
 # Automatic Codex Compaction at Work Boundaries
 
-The opt-in App Server bridge closes the supervised cycle: obtain actual occupied-context measurements from a trusted host, validate a durable handoff, request native compaction, obtain post-compaction measurement and semantic revalidation, and continue the original assignment in the same thread. End-to-end tests use separate simulated App Server and context-host processes. No live occupied-context capability or production continuation is claimed.
+The opt-in App Server bridge closes the supervised cycle: obtain actual occupied-context measurements from a trusted host, validate a durable handoff, request native compaction, obtain post-compaction measurement and semantic revalidation, and continue the original assignment in the same thread. End-to-end tests use separate simulated App Server and context-host processes. The optional native reporting source has a separate [live validation](codex-native-context-live-validation.md); independent full-context measurement and real production continuation are not established by the simulated cycle.
 
 ## Enable
 
@@ -15,7 +15,7 @@ python3 /path/to/toolkit/scripts/guardian.py --workspace /path/to/project launch
 
 `--transport host` also supports this option for Codex. Other providers, `exec`, disabled compaction, and fresh-context recovery reject it before consuming an execution claim. The default bridge retains its single-work-turn behavior.
 
-The consuming host must implement the exchange below. With the optional [versioned native source](codex-native-context.md), native active-context reports supply occupancy, while the host still supplies safe boundaries, durable state and semantic reconciliation. Enabling the option supplies neither telemetry nor a host service. This cannot attach to an existing chat or measure the coordinating conversation. Native accounting retains unknown occupancy. Measurements occur only at settled work boundaries; an independent integration remains necessary for continuous telemetry or a monitor policy requiring fresh context observations during work.
+The consuming host must implement the exchange below. With the optional [versioned native source](codex-native-context.md), native active-context reports supply occupancy, while the host still supplies safe boundaries, durable state and semantic reconciliation. Enabling `--compaction-host` alone supplies neither telemetry nor a host service; selecting `--context-source codex-native` additionally enables the inspected native report source. This cannot attach to an existing chat or measure the coordinating conversation. Native accounting retains unknown occupancy. Measurements occur only at settled work boundaries; an independent integration remains necessary for continuous telemetry or a monitor policy requiring fresh context observations during work.
 
 ## Trusted Host Exchange
 
@@ -69,4 +69,4 @@ python3 -m unittest discover -s test -v
 python3 scripts/validate_adapters.py
 ```
 
-The simulated lifecycle crosses the public CLI, launcher, bridge, App Server protocol and separate trusted-host process. It checks same-thread continuation, durable findings, handoff/evidence hashes, final artifacts, unchanged launch/acceptance counters, exhaustion, host response bounds and identity/replay checks, semantic failure, native rejection, parent cancellation, and checkpoint fallback. No live model calls occur. Reliable live telemetry and a bounded authenticated continuation trial remain separate validation work.
+The simulated lifecycle crosses the public CLI, launcher, bridge, App Server protocol and separate trusted-host process. It checks same-thread continuation, durable findings, handoff/evidence hashes, final artifacts, unchanged launch/acceptance counters, exhaustion, host response bounds and identity/replay checks, semantic failure, native rejection, parent cancellation, and checkpoint fallback. No live model calls occur. A separate [authenticated trial](codex-native-context-live-validation.md) verified receiving the versioned native active-context report. Independent full-context metering, continuous monitor-hook integration and a bounded authenticated compaction/continuation trial remain separate validation work.

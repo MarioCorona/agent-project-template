@@ -41,6 +41,10 @@ The official Claude directory check is `claude plugin validate --strict --json .
 
 Verify native role discovery and one bounded launch in the target environment before claiming operational validation. Use a harmless role task, inspect the loaded instructions and confirmed settings, and avoid allowing a smoke check to approve real designs or modify application files. Keep this separate from an end-to-end project workflow test.
 
+## Current Validation Scope
+
+The current static contract covers eighteen required adapters across nine specialist roles and two providers. Counted CLI/App Server execution and native context reporting have later live validation records in the toolkit documentation. Those executions load role instructions explicitly; native named-role discovery and an end-to-end design-to-implementation workflow remain unverified. The dated record below describes the original adapter check and does not summarize subsequent launcher validation.
+
 ## Verification Record: 2026-10-18
 
 - Documentation checked against official provider pages below.

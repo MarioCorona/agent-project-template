@@ -3,7 +3,7 @@
 - Status: Accepted design baseline
 - Design version: 1
 - Acceptance: User accepted the initial version on 2026-10-18.
-- Implementation: Local deterministic controller, guardian role instructions, authorized runtime planning, a foreground CLI launcher, and declared final evidence collection implemented. One authenticated Codex smoke test completed with host pulses; cancellation and final evidence acceptance have fake-process coverage. Claude Code execution, automatic diagnosis, and crash recovery remain unverified or pending.
+- Implementation status (updated 2026-12-22): Local deterministic control, runtime planning, foreground CLI/host transports, declared final evidence, quota/checkpoint preservation, bounded recovery and opt-in Codex boundary compaction are implemented. Live records verify Codex and Claude exec reports, Codex native context reporting and Claude host interruption; full real compaction/continuation, successful Claude host completion, automatic diagnosis and crash recovery remain pending. See the [launcher validation summary](../guardian-launcher.md#validation) for scoped evidence. This status update does not change the accepted version 1 design baseline.
 
 The subsequent [quota/context checkpoint extension](guardian-quota-checkpoint-proposal.md) adds explicitly configured shared account observations, separate context hooks, admission gates, and durable authorized Git preservation. Its mechanical recovery behavior is tested with simulated providers and temporary Git remotes; it does not install a background service automatically.
 - Scope: Proposed orchestration and resource supervision for agent tasks.
@@ -12,7 +12,7 @@ This document records the accepted version 1 design baseline. Acceptance preserv
 
 The first controller increment and its deliberate integration limits are documented in the [local controller guide](../guardian-controller.md). It can replay supervision checkpoints without invoking any model; it is not a running external watchdog.
 
-The subsequent [runtime planning increment](../guardian-routing.md) adds authorized profile selection, bounded escalation, and task-specific native definition rendering. Execution remains unconfirmed until a real launcher reports it.
+The subsequent [runtime planning increment](../guardian-routing.md) adds authorized profile selection, bounded escalation, and task-specific native definition rendering. Planning alone never confirms execution. Subsequent counted launcher validations are summarized in the [launcher guide](../guardian-launcher.md#validation); their scope does not establish native named-role discovery or general model entitlement.
 
 The [foreground launcher increment](../guardian-launcher.md) executes explicitly reserved plans, emits process liveness observations, and enforces run/progress deadlines against its own child process group. It preserves unknown settings and unverified completion. Fake-process integration tests do not establish authenticated provider operation or native named-agent discovery.
 
