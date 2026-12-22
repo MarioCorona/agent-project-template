@@ -21,7 +21,7 @@ def main():
     parser.add_argument('--print-command', action='store_true', help='Print a standalone command that downloads and installs on another machine')
     parser.add_argument('--repository', help='Bootstrap-only Git URL; defaults to this toolkit repository')
     parser.add_argument('--ref', help='Bootstrap-only branch or tag; defaults to main')
-    parser.add_argument('--shell', choices=('posix', 'powershell'), help='Bootstrap-only target shell; defaults to the current platform')
+    parser.add_argument('--shell', choices=('posix', 'powershell', 'cmd'), help='Bootstrap-only target shell; defaults to PowerShell on Windows or POSIX elsewhere')
     parser.add_argument('--chat-language', help='Default chat language for new projects; independent of documentation')
     parser.add_argument('--documentation-language', help='Default documentation language for new projects')
     mode = parser.add_mutually_exclusive_group()

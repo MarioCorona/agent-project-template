@@ -15,6 +15,12 @@ On Linux/macOS or a POSIX shell, copy this single command into the destination m
 python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","main","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
+For Windows Command Prompt (CMD, including Cmder's default CMD shell), use `python` with double quotes around the program. CMD does not treat single quotes as argument delimiters:
+
+```bat
+python -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','main','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+```
+
 For Windows PowerShell, use the Python launcher:
 
 ```powershell
@@ -32,6 +38,7 @@ To generate commands for a mirror, a specific branch/tag, or custom installation
 ```sh
 python3 scripts/install.py --print-command
 python3 scripts/install.py --print-command --shell powershell
+python3 scripts/install.py --print-command --shell cmd
 python3 scripts/install.py --print-command --repository YOUR_GIT_URL --ref YOUR_BRANCH_OR_TAG --prefix /path/to/storage --bin-dir /path/to/bin
 ```
 
@@ -139,7 +146,7 @@ Arguments after `guardian` pass to the installed CLI. This retains its existing 
 | `1` | Invalid input, conflicting version, unsafe destination or operation error |
 | `2` | Initialization needs answers or preserved files need reconciliation |
 
-Standalone-bootstrap tests also exercise real local Git downloads, branch/tag selection, quoted installation paths, failed downloads, preserved existing commands, download cleanup and installer dry runs. POSIX commands execute through a real shell; PowerShell payload quoting is checked separately when that shell is unavailable.
+Standalone-bootstrap tests also exercise real local Git downloads, branch/tag selection, quoted installation paths, failed downloads, preserved existing commands, download cleanup and installer dry runs. POSIX commands execute through a real shell; PowerShell payload quoting is checked separately when that shell is unavailable. The CMD test runs through `cmd.exe` on Windows, including delayed expansion and literal environment-variable syntax in paths; elsewhere it executes the exact generated Python payload without claiming native CMD validation.
 
 The low-level initializer retains its existing commands and behavior. Installed-command tests cross process boundaries, initialize empty/existing projects, move the download, resume partial answers, preserve edits, exercise dry runs and snapshot version pins, validate generated adapters, and load guardian help without a ledger or model call.
 

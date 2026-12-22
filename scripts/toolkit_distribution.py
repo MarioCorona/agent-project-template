@@ -24,7 +24,7 @@ def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bi
                       dry_run=False, shell='posix', chat_language=None, documentation_language=None,
                       non_interactive=False):
     """Print-safe, standalone download/install command; rendering performs no I/O."""
-    require(shell in {'posix', 'powershell'}, 'Unsupported bootstrap shell')
+    require(shell in {'posix', 'powershell', 'cmd'}, 'Unsupported bootstrap shell')
     require(isinstance(repository, str) and repository and not repository.startswith('-'), 'Invalid bootstrap repository')
     require(isinstance(ref, str) and ref and not ref.startswith('-'), 'Invalid bootstrap branch or tag')
     options = []
@@ -45,7 +45,12 @@ def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bi
             # This produces Python string literals; shlex below handles shell quoting.
             return json.dumps(value, ensure_ascii=False)
         # Keep double quotes out of the native argument, including on older PowerShell.
-        return "'" + value.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\x22') + "'"
+        escaped = value.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\x22')
+        if shell == 'cmd':
+            # Prevent environment/delayed expansion even inside CMD double quotes.
+            for character in '%!^':
+                escaped = escaped.replace(character, '\\x' + format(ord(character), '02x'))
+        return "'" + escaped + "'"
     def string_list(values):
         return '[' + ','.join(literal(value) for value in values) + ']'
     program = (
@@ -58,6 +63,8 @@ def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bi
     )
     if shell == 'powershell':
         return 'py -3 -c "' + program.replace('`', '``').replace('$', '`$') + '"'
+    if shell == 'cmd':
+        return 'python -c "' + program + '"'
     return shlex.join(['python3', '-c', program])
 
 

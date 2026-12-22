@@ -92,7 +92,7 @@ class RemoteInstallationTests(unittest.TestCase):
     def test_default_download_and_documented_commands_use_the_public_https_domain(self):
         url = 'https://github.com/MarioCorona/agent-project-template.git'
         self.assertEqual(DEFAULT_REPOSITORY, url)
-        for shell in ('posix', 'powershell'):
+        for shell in ('posix', 'powershell', 'cmd'):
             command = bootstrap_command(shell=shell)
             self.assertIn(url, command)
             self.assertNotIn('.nord', command)
@@ -170,6 +170,27 @@ class RemoteInstallationTests(unittest.TestCase):
                 self.command(**options)
         self.assertFalse(self.prefix.exists())
         self.assertFalse(self.bin.exists())
+
+    def test_cmd_bootstrap_preserves_paths_and_installs_with_python(self):
+        self.prefix = self.base / 'literal %PATH% !name! ^ & (toolkit)'
+        command = self.command(shell='cmd')
+        self.assertTrue(command.startswith('python -c "') and command.endswith('"'))
+        program = command[len('python -c "'):-1]
+        for character in '\"%!^':
+            self.assertNotIn(character, program)
+        if os.name == 'nt':
+            host = subprocess.list2cmdline([os.environ.get('COMSPEC', 'cmd.exe')])
+            args = host + ' /d /v:on /s /c "' + command + '"'
+        else:
+            # Linux can validate the exact Python payload, but cannot run cmd.exe.
+            args = [sys.executable, '-c', program]
+        result = subprocess.run(args, cwd=self.base, env=self.env,
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        installed = json.loads(result.stdout)
+        self.assertEqual(Path(installed['prefix']), self.prefix)
+        self.assertEqual(installed['source_revision'], self.revision)
+        self.assertEqual(list(self.downloads.iterdir()), [])
 
     def test_remote_flags_require_print_command(self):
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/install.py'), '--repository', self.repository],
