@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 
-from toolkit_distribution import DEFAULT_REPOSITORY, bootstrap_command, defaults, destination, install, replace_file
+from toolkit_distribution import REPOSITORIES, bootstrap_command, defaults, destination, install, replace_file, source_repository
 import project_languages as languages
 
 
@@ -19,7 +19,9 @@ def main():
     parser.add_argument('--bin-dir', help='Launcher directory; no shell profile or PATH changes are made')
     parser.add_argument('--dry-run', action='store_true', help='Show installation paths without writing')
     parser.add_argument('--print-command', action='store_true', help='Print a standalone command that downloads and installs on another machine')
-    parser.add_argument('--repository', help='Bootstrap-only Git URL; defaults to this toolkit repository')
+    origin = parser.add_mutually_exclusive_group()
+    origin.add_argument('--repository', help='Bootstrap-only explicit Git URL; defaults to the recognized source host')
+    origin.add_argument('--host', choices=tuple(REPOSITORIES), help='Bootstrap-only public host override: gitea or github')
     parser.add_argument('--ref', help='Bootstrap-only branch or tag; defaults to main')
     parser.add_argument('--shell', choices=('posix', 'powershell', 'cmd'), help='Bootstrap-only target shell; defaults to PowerShell on Windows or POSIX elsewhere')
     parser.add_argument('--chat-language', help='Default chat language for new projects; independent of documentation')
@@ -32,13 +34,14 @@ def main():
         if sys.version_info < (3, 11):
             raise ValueError('Python 3.11 or later is required')
         if args.print_command:
-            print(bootstrap_command(args.repository if args.repository is not None else DEFAULT_REPOSITORY,
+            repository = args.repository if args.repository is not None else REPOSITORIES[args.host] if args.host else source_repository()
+            print(bootstrap_command(repository,
                 args.ref if args.ref is not None else 'main', args.prefix, args.bin_dir, args.dry_run,
                 args.shell or ('powershell' if os.name == 'nt' else 'posix'),
                 args.chat_language, args.documentation_language, args.non_interactive))
             return 0
-        if any(value is not None for value in (args.repository, args.ref, args.shell)):
-            raise ValueError('--repository, --ref and --shell require --print-command')
+        if any(value is not None for value in (args.repository, args.ref, args.shell, args.host)):
+            raise ValueError('--repository, --ref, --shell and --host require --print-command')
         plan = install(args.prefix, args.bin_dir, dry_run=True)
         prefix = destination(args.prefix if args.prefix is not None else defaults()[0])
         choices, previous = languages.read_preferences(prefix)

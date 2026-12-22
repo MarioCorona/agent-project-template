@@ -50,11 +50,24 @@ Keep the existing fetch URL and verify it still identifies Gitea before using th
 
 ## Installation Sources
 
-The installer continues to use the public Gitea domain by default. To generate an installation command using GitHub instead, run:
+Repository homepages use generated host views: `.gitea/README.md` keeps Gitea commands and `.github/README.md` uses GitHub commands with links to `docs/installation-github.md`. The root README and `docs/installation.md` are canonical sources and remain a compatible Gitea fallback. GitHub selects `.github/README.md`; newer Gitea versions prefer `.gitea/README.md`, while older versions can use the root README. See [GitHub README precedence](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes) and [Gitea README discovery](https://github.com/go-gitea/gitea/pull/38532).
+
+Regenerate the views after editing either canonical source, and check them before publishing:
+
+```sh
+python3 scripts/render_host_docs.py
+python3 scripts/render_host_docs.py --check
+```
+
+All views are committed identically on both hosts; no host-specific branch or rewritten history is needed. The installed payload includes both installation guides but not the host homepage directories. Direct Markdown code blocks cannot detect a browser host; the guides expose explicit links to switch editions.
+
+The command generator also recognizes a checkout's known public GitHub/Gitea `origin` and records the source in installed snapshot metadata. Unknown origins, archives and older snapshots retain the public Gitea fallback without exposing private hosts or credentials. To select a source explicitly, run:
 
 ```sh
 python3 scripts/install.py --print-command --repository https://github.com/MarioCorona/agent-project-template.git
 python3 scripts/install.py --print-command --shell cmd --repository https://github.com/MarioCorona/agent-project-template.git
+python3 scripts/install.py --print-command --host github
+python3 scripts/install.py --print-command --host gitea
 ```
 
 Toolkit content hashes and consuming-project version pins retain their existing meaning across both hosts.

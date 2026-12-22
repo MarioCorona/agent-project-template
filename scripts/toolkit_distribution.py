@@ -6,18 +6,49 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import uuid
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ('agents', 'templates', 'rules', 'scripts', 'src', 'docs', 'examples')
 SNAPSHOT = 'TOOLKIT.json'
 INSTALLATION = 'installation.json'
 DEFAULT_REPOSITORY = 'https://github.com/MarioCorona/agent-project-template.git'
+REPOSITORIES = {'gitea': DEFAULT_REPOSITORY,
+                'github': 'https://github.com/MarioCorona/agent-project-template.git'}
+
+
+def source_repository(root=ROOT):
+    """Recognize public mirrors locally; never render credentials or private hosts."""
+    root = Path(root)
+    if (root / SNAPSHOT).exists():
+        value = describe(root).get('source_repository')
+        return value if value in REPOSITORIES.values() else DEFAULT_REPOSITORY
+    if not (root / '.git').exists():
+        return DEFAULT_REPOSITORY
+    result = subprocess.run(['git', '-C', str(root), 'config', '--get', 'remote.origin.url'],
+                            capture_output=True, text=True, timeout=5, check=False)
+    value = result.stdout.strip() if result.returncode == 0 else ''
+    try:
+        if '://' in value:
+            parsed = urlsplit(value)
+            host, path = parsed.hostname, parsed.path.lstrip('/')
+        else:
+            match = re.fullmatch(r'(?:[^@/:]+@)?([^/:]+):(.+)', value)
+            host, path = match.groups() if match else ('', '')
+        for public in REPOSITORIES.values():
+            parsed = urlsplit(public)
+            if (host or '').lower() == parsed.hostname and path.removesuffix('.git').lower() == parsed.path.lstrip('/').removesuffix('.git').lower():
+                return public
+    except ValueError:
+        pass
+    return DEFAULT_REPOSITORY
 
 
 def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bin_dir=None,
@@ -127,7 +158,8 @@ def describe(root=ROOT, files=None):
                                 capture_output=True, text=True, timeout=5, check=False)
         if result.returncode == 0:
             revision = result.stdout.strip()
-    return dict(schema_version=1, content_sha256=digest, source_revision=revision, files=file_hashes)
+    return dict(schema_version=1, content_sha256=digest, source_revision=revision,
+                source_repository=source_repository(root), files=file_hashes)
 
 
 def replace_file(path, content, previous=None, executable=False):

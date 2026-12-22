@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.toolkit_distribution import DEFAULT_REPOSITORY, ROOT, bootstrap_command, collect
+from scripts.toolkit_distribution import DEFAULT_REPOSITORY, REPOSITORIES, ROOT, bootstrap_command, collect, describe, source_repository
 import fakes  # Establish hermetic Git configuration for these subprocess fixtures.
 
 
@@ -98,6 +98,77 @@ class RemoteInstallationTests(unittest.TestCase):
             self.assertNotIn('.nord', command)
             self.assertIn(command, (ROOT / 'docs/installation.md').read_text())
         self.assertIn(bootstrap_command(), (ROOT / 'README.md').read_text())
+
+    def test_command_generator_detects_public_origin_without_exposing_credentials(self):
+        cases = (
+            ('git@github.com:MarioCorona/agent-project-template.git', 'github'),
+            ('https://example-user:example-secret@github.com/MarioCorona/agent-project-template.git', 'github'),
+            ('ssh://git@github.com/MarioCorona/agent-project-template.git', 'gitea'),
+            ('git@private.example:private/project.git', 'gitea'),
+            ('https://github.com/another-user/unrelated.git', 'gitea'),
+        )
+        for origin, host in cases:
+            with self.subTest(origin=origin):
+                self.git('config', 'remote.origin.url', origin)
+                result = subprocess.run([sys.executable, str(self.source / 'scripts/install.py'), '--print-command'],
+                                        capture_output=True, text=True, env=self.env, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(REPOSITORIES[host], result.stdout)
+                self.assertNotIn('example-secret', result.stdout)
+                self.assertNotIn('private.example', result.stdout)
+                self.assertEqual(source_repository(self.source), REPOSITORIES[host])
+        self.assertFalse(self.prefix.exists())
+
+    def test_source_host_survives_installation_without_checkout_metadata(self):
+        self.git('config', 'remote.origin.url', REPOSITORIES['github'])
+        result = subprocess.run([sys.executable, str(self.source / 'scripts/install.py'),
+                                 '--prefix', str(self.prefix), '--bin-dir', str(self.bin),
+                                 '--chat-language', 'English', '--documentation-language', 'English', '--non-interactive'],
+                                capture_output=True, text=True, env=self.env, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        installed = json.loads(result.stdout)
+        snapshot = Path(installed['snapshot'])
+        self.assertFalse((snapshot / '.git').exists())
+        self.assertEqual(describe(snapshot)['source_repository'], REPOSITORIES['github'])
+        result = subprocess.run([sys.executable, str(snapshot / 'scripts/install.py'), '--print-command'],
+                                capture_output=True, text=True, env=self.env, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(REPOSITORIES['github'], result.stdout)
+        github_digest = describe(self.source)['content_sha256']
+        self.git('config', 'remote.origin.url', REPOSITORIES['gitea'])
+        self.assertEqual(describe(self.source)['content_sha256'], github_digest)
+        marker = snapshot / 'TOOLKIT.json'
+        old_record = json.loads(marker.read_text())
+        old_record.pop('source_repository')
+        marker.write_text(json.dumps(old_record))
+        self.assertEqual(source_repository(snapshot), DEFAULT_REPOSITORY)
+
+    def test_explicit_host_overrides_origin_and_rejects_conflicting_arguments(self):
+        self.git('config', 'remote.origin.url', REPOSITORIES['github'])
+        args = [sys.executable, str(self.source / 'scripts/install.py')]
+        result = subprocess.run(args + ['--print-command', '--host', 'gitea'], capture_output=True, text=True, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(REPOSITORIES['gitea'], result.stdout)
+        for extra in (['--host', 'github'], ['--print-command', '--host', 'github', '--repository', self.repository]):
+            result = subprocess.run(args + extra, capture_output=True, text=True, env=self.env)
+            self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.prefix.exists())
+
+    def test_generated_host_views_match_commands_and_preserve_relative_links(self):
+        from scripts.render_host_docs import render
+        import re
+        views = render(ROOT)
+        for relative, content in views.items():
+            self.assertEqual((ROOT / relative).read_bytes(), content.encode('utf-8'), relative)
+            for target in re.findall(r'\]\(([^)]+)\)', content):
+                if not target.startswith(('https://', 'http://', 'mailto:', '#')):
+                    self.assertTrue((ROOT / relative).parent.joinpath(target.split('#')[0]).exists(), (relative, target))
+        for shell in ('posix', 'powershell', 'cmd'):
+            command = bootstrap_command(repository=REPOSITORIES['github'], shell=shell)
+            self.assertIn(command, views['docs/installation-github.md'])
+        self.assertIn(bootstrap_command(repository=REPOSITORIES['github']), views['.github/README.md'])
+        self.assertIn(bootstrap_command(), views['.gitea/README.md'])
+        self.assertIn('../docs/installation-github.md', views['.github/README.md'])
 
     def test_branch_or_tag_is_honored_and_revision_is_recorded(self):
         self.git('tag', 'stable')
