@@ -95,6 +95,10 @@ EOF or Ctrl-C stops the wizard and retains valid answers for the next invocation
 
 Generation creates draft design documents, reusable role/template files and only the selected adapters. It validates their static contracts, then records the exact toolkit content hash and source revision (when available) in `.agents-monitor.json`. Keep that record alongside the project's generated configuration. A revision is provenance; the content hash identifies the payload even when installation came from an edited checkout or an archive.
 
+Project initialization creates `.gitignore` when absent or appends missing exclusions to the existing file, preserving its original bytes and rules. Exact root-relative paths exclude every generated file, including README and design scaffolding, toolkit instructions, selected adapters, configuration, version metadata and the toolkit license copy. The private `.agent-runtime/` directory is also excluded. Partial configuration already excludes its saved configuration and metadata. Application source, tests, custom agents and future design records remain eligible for Git because their containing directories are not excluded. `.gitignore` itself remains eligible for Git. Preview reports the planned change without writing it, and repeated initialization does not append duplicate rules unless a later negation requires restoring an exclusion.
+
+These exclusions keep initialization artifacts local. Remove the corresponding rules after initialization if you want to version selected generated documents. Already tracked files remain tracked: initialization never changes the Git index or removes files from an existing commit. Installing or updating the shared toolkit alone does not modify an unrelated project's `.gitignore`; exclusions are applied when initializing that project.
+
 In non-terminal environments, `init` returns unanswered questions as JSON instead of blocking for input. An agent can use that output to conduct the configuration conversation in the user's language and record confirmed prose in the selected documentation language. Save confirmed answers in a JSON file, then run:
 
 ```sh

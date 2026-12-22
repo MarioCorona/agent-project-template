@@ -109,6 +109,35 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(retried['phase'], 'PUSHED', retried)
         self.assertEqual(saved, retried['commit'])
 
+    def test_ignored_instruction_bridges_stay_local_while_work_and_resume_are_pushed(self):
+        self.git('rm', '--cached', 'AGENTS.md', 'CLAUDE.md')
+        with (self.root / '.gitignore').open('a') as stream:
+            stream.write('/AGENTS.md\n/CLAUDE.md\n')
+        self.git('add', '.gitignore')
+        self.git('commit', '-m', 'test: keep toolkit instructions local')
+        (self.root / 'src/work.py').write_text('Preserve my changes\n')
+        result = self.checkpoints.preserve({'stage': 'CHECKPOINT'})
+        self.assertEqual(result['phase'], 'PUSHED', result)
+        tracked = self.git('ls-tree', '-r', '--name-only', 'HEAD').stdout.splitlines()
+        self.assertNotIn('AGENTS.md', tracked)
+        self.assertNotIn('CLAUDE.md', tracked)
+        self.assertIn('docs/operations/guardian/RESUME.md', tracked)
+        self.assertEqual(self.git('show', 'HEAD:src/work.py').stdout, 'Preserve my changes\n')
+        self.assertIn(result['checkpoint_id'], (self.root / 'AGENTS.md').read_text())
+
+    def test_ignored_owned_work_blocks_commit_without_force_adding(self):
+        (self.root / 'src/new.py').write_text('Untracked owned work\n')
+        with (self.root / '.gitignore').open('a') as stream:
+            stream.write('/src/new.py\n')
+        self.record['owned_paths'].append('src/new.py')
+        self.checkpoints.save_work(self.record)
+        before = self.git('rev-parse', 'HEAD').stdout
+        result = self.checkpoints.preserve({'stage': 'CHECKPOINT'})
+        self.assertEqual(result['phase'], 'FILES_SAVED', result)
+        self.assertIn('ignored', result['error'])
+        self.assertEqual(self.git('rev-parse', 'HEAD').stdout, before)
+        self.assertEqual(self.git('diff', '--cached', '--name-only').stdout, '')
+
     def test_automatic_push_failure_does_not_retry_each_monitor_tick(self):
         self.git('remote', 'set-url', 'origin', str(self.base / 'missing.git'))
         self.observe(used=95)

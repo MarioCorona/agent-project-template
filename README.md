@@ -84,6 +84,8 @@ python3 scripts/initialize_project.py apply --target /path/to/project
 
 Partial answers persist across sessions. Repeated clean runs preserve identical content. Existing differing files are retained and reported for reconciliation. See the [CLI guide](rules/bootstrap-cli.md) for answer types, conditional questions, runtime profiles, and exit codes. The [example answers](examples/bootstrap-answers.json) are illustrative, not defaults or authorization.
 
+Initialization creates or appends to the consuming project's `.gitignore`, excluding every generated file by its exact path and the private runtime directory. Application code and future documents remain eligible for Git. Existing ignore rules and tracked files are preserved; see the [installation guide](docs/installation.md) for details.
+
 ## Operating a Consuming Project
 
 The [coordinator workflow guide](docs/coordinator-workflow.md) describes how a Claude Code session opened inside an initialized project runs the design-first cycle: briefs and assignments, `plan-runtime`/`launch`/`confirm-progress`/`accept-completion`, evidence and write scopes, failure modes, budgets, and a worked example.

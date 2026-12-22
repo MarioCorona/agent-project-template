@@ -17,6 +17,7 @@ PROJECT_RECORD = '.agents-monitor.json'
 
 
 def save_answers(root, answers, existing, previous):
+    bootstrap.save_gitignore(root)
     root.mkdir(parents=True, exist_ok=True)
     path = bootstrap.safe_path(root, 'PROJECT_CONFIG.md')
     content = bootstrap.configuration_text(answers, existing).encode('utf-8')

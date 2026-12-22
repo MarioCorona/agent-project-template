@@ -188,6 +188,14 @@ class Checkpoints:
             paths = sorted(set(record['owned_paths']) | set(journal['files']))
             for name in paths:
                 safe_path(self.root, name)
+            ignored_result = self.git('ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', *paths)
+            ignored = set(ignored_result.stdout.decode().split('\0')) - {''}
+            # Local instruction bridges may be excluded by the initializer. The
+            # versioned RESUME record still carries the complete semantic handoff.
+            require(not (ignored - {'AGENTS.md', 'CLAUDE.md'}) and
+                    not ignored.intersection(record['owned_paths']),
+                    'Checkpoint work or recovery record is ignored; reconcile Git exclusions before committing')
+            paths = [name for name in paths if name not in ignored]
             if not journal['commit']:
                 # Resolve a commit created just before a crash without committing again.
                 head = self.git('log', '-1', '--format=%H%n%B', check=False).stdout.decode()

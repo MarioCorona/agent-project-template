@@ -12,9 +12,11 @@ import sys
 try:
     from .validate_adapters import ROLES, validate
     from . import project_languages as languages
+    from .toolkit_distribution import replace_file
 except ImportError:
     from validate_adapters import ROLES, validate
     import project_languages as languages
+    from toolkit_distribution import replace_file
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 for stream in (sys.stdout, sys.stderr):
@@ -275,6 +277,41 @@ def render_files(answers):
     return files
 
 
+def plan_gitignore(root, generated=()):
+    """Append exact generated paths without rewriting the project's existing rules."""
+    path = safe_path(root, '.gitignore')
+    if path.exists() and not path.is_file():
+        fail(f'File destination is not a file: {path}')
+    previous = path.read_bytes() if path.exists() else None
+    content = previous or b''
+    lines = content.splitlines()
+    last_negation = max((i for i, line in enumerate(lines) if line.startswith(b'!')), default=-1)
+    patterns = set(lines[last_negation + 1:])
+    names = set(generated) | {'PROJECT_CONFIG.md', '.agents-monitor.json', '.agent-runtime/'}
+    additions = [('/' + name).encode('utf-8') for name in sorted(names)
+                 if ('/' + name).encode('utf-8') not in patterns]
+    if additions:
+        newline = b'\r\n' if b'\r\n' in content else b'\n'
+        if previous is None:
+            content = newline.join([b'# SPDX-FileCopyrightText: 2026 Mario Corona',
+                                    b'# SPDX-License-Identifier: MIT', b'']) + newline
+        if content and not content.endswith(b'\n'):
+            content += b'\n' if content.endswith(b'\r') else newline
+        marker = b'# agents-monitor generated files (exact project-relative paths)'
+        if marker not in content.splitlines():
+            content += marker + newline
+        content += newline.join(additions) + newline
+    action = 'create' if previous is None else 'unchanged' if content == previous else 'update'
+    return previous, content, {'path': '.gitignore', 'action': action}
+
+
+def save_gitignore(root, generated=()):
+    previous, content, action = plan_gitignore(root, generated)
+    if action['action'] != 'unchanged':
+        root.mkdir(parents=True, exist_ok=True)
+        replace_file(safe_path(root, '.gitignore'), content, previous)
+
+
 def plan_project(root, answers):
     missing = missing_answers(answers)
     if missing:
@@ -305,10 +342,14 @@ def plan_project(root, answers):
 
 def apply_project(root, answers, dry_run=False):
     directories, files, actions = plan_project(root, answers)
+    previous_ignore, ignore_content, ignore_action = plan_gitignore(root, files)
     preserved = [item['path'] for item in actions if item['action'] == 'preserve']
     unselected = [directory + '/agents' for provider, directory in (('codex', '.codex'), ('claude', '.claude'))
                   if provider not in answers['native_tools'] and (root / directory / 'agents').exists()]
     if not dry_run:
+        root.mkdir(parents=True, exist_ok=True)
+        if ignore_action['action'] != 'unchanged':
+            replace_file(safe_path(root, '.gitignore'), ignore_content, previous_ignore)
         for relative in directories:
             safe_path(root, relative).mkdir(parents=True, exist_ok=True)
         for item in actions:
@@ -320,11 +361,11 @@ def apply_project(root, answers, dry_run=False):
         try:
             validate(root, root / 'docs/agents', project=True, providers=answers['native_tools'])
         except (OSError, ValueError) as error:
-            return {'status': 'needs_reconciliation', 'files': actions, 'preserved': preserved,
+            return {'status': 'needs_reconciliation', 'files': actions + [ignore_action], 'preserved': preserved,
                     'validation_error': str(error), 'runtime_execution': 'NOT_RUN',
                     'verification_commands': 'NOT_RUN'}
     return {'status': 'needs_reconciliation' if preserved or unselected else 'planned' if dry_run else 'initialized',
-            'dry_run': dry_run, 'files': actions, 'preserved': preserved,
+            'dry_run': dry_run, 'files': actions + [ignore_action], 'preserved': preserved,
             'unselected_adapter_directories': unselected,
             'runtime_execution': 'NOT_RUN', 'verification_commands': 'NOT_RUN'}
 
@@ -355,6 +396,7 @@ def main():
             validate_answers(patch)
             answers = merge_answers(answers, patch)
             missing = missing_answers(answers)
+            save_gitignore(root)
             root.mkdir(parents=True, exist_ok=True)
             safe_path(root, 'PROJECT_CONFIG.md').write_text(configuration_text(answers, existing), encoding='utf-8', newline='')
             result = {'status': 'configured' if not missing else 'partial', 'missing': missing}

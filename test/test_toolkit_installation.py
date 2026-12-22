@@ -79,6 +79,12 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.assertFalse((self.project / '.agent-runtime').exists())
         record = json.loads((self.project / '.agents-monitor.json').read_text())
         self.assertEqual(record['toolkit']['content_sha256'], installed['content_sha256'])
+        self.run_command(['git', 'init', str(self.project)])
+        ignored = self.run_command(['git', '-C', str(self.project), 'check-ignore',
+                                   'AGENTS.md', 'PROJECT_CONFIG.md', '.agents-monitor.json',
+                                   'docs/design/HLD.md'])
+        self.assertEqual(set(ignored.stdout.splitlines()),
+                         {'AGENTS.md', 'PROJECT_CONFIG.md', '.agents-monitor.json', 'docs/design/HLD.md'})
         check = self.run_command([sys.executable, str(self.project / 'scripts/validate_adapters.py'),
             '--project', str(self.project), '--providers', 'codex', 'claude'])
         self.assertIn('PASS', check.stdout)
@@ -215,7 +221,7 @@ class ToolkitInstallationTests(unittest.TestCase):
         result = json.loads(self.tool('init', self.project, '--non-interactive', expected=2).stdout)
         self.assertEqual(result['answers']['name'], 'Saved Name')
         self.assertNotIn('name', [item['key'] for item in result['questions']])
-        self.assertEqual(list(self.project.iterdir()), [self.project / 'PROJECT_CONFIG.md'])
+        self.assertEqual({p.name for p in self.project.iterdir()}, {'PROJECT_CONFIG.md', '.gitignore'})
 
     def test_terminal_wizard_collects_conditional_questions_and_generates_project(self):
         self.install()

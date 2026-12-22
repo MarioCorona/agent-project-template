@@ -18,6 +18,8 @@ The [installed front end](../docs/installation.md) provides `agents-monitor init
 5. Create individual LLDs, ADRs, and audit reports only when needed. Do not copy template filenames as project records. Use stable identifiers and English descriptive filenames.
 6. Consult saved configuration in subsequent sessions without repeating answered questions. The user may change preferences at any time; update the configuration and explain effects on pending work.
 
+Create the consuming project's `.gitignore` if absent; otherwise append missing exact root-relative exclusions while preserving existing rules and bytes. Exclude all generated files (including README and initial design/testing documents), `PROJECT_CONFIG.md`, `.agents-monitor.json`, and the private `.agent-runtime/` directory. Do not exclude entire application source, test, documentation or provider-agent directories. Save configuration exclusions even for an interrupted wizard. Keep `.gitignore` eligible for version control, never alter the Git index, and include this change in dry-run output. Existing tracked files remain tracked. Users can remove selected exclusions after initialization to version generated documents.
+
 Copy `rules/documentation.md` to `docs/documentation-rules.md` in the initialized project, reconciling any existing version. Generated instructions reference that local copy.
 
 Copy the Markdown files from `agents/` to `docs/agents/`, including the shared README, specialist role instructions, and runtime policy, reconciling existing versions. This provides role instructions, not executable provider adapters. Use delegation only when authorized and supported by the host.

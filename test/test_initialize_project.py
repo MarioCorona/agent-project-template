@@ -53,7 +53,7 @@ class InitializationTests(unittest.TestCase):
         result = self.cli('inspect')
         self.assertEqual(result['answers']['name'], 'Saved Name')
         self.assertNotIn('name', [q['key'] for q in result['questions']])
-        self.assertEqual(list(self.target.iterdir()), [self.target / 'PROJECT_CONFIG.md'])
+        self.assertEqual({p.name for p in self.target.iterdir()}, {'PROJECT_CONFIG.md', '.gitignore'})
         config = (self.target / 'PROJECT_CONFIG.md').read_text()
         self.assertIn('SPDX-License-Identifier: MIT', config)
         self.assertIn('Permission is hereby granted, free of charge', config)
@@ -86,6 +86,63 @@ class InitializationTests(unittest.TestCase):
         before = self.snapshot()
         self.assertEqual(self.cli('apply', extra=('--dry-run',))['status'], 'planned')
         self.assertEqual(self.snapshot(), before)
+
+    def test_generated_files_are_ignored_but_application_files_remain_visible(self):
+        self.configure()
+        self.cli('apply')
+        subprocess.run(['git', 'init', str(self.target)], check=True, capture_output=True)
+        generated = [str(p.relative_to(self.target)) for p in self.target.rglob('*')
+                     if p.is_file() and '.git' not in p.relative_to(self.target).parts and p.name != '.gitignore']
+        result = subprocess.run(['git', 'check-ignore', '--', *generated], cwd=self.target,
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(set(result.stdout.splitlines()), set(generated))
+        for name in ('src/app.py', 'test/test_app.py', 'docs/design/lld/LLD-01-app.md',
+                     'docs/agents/custom.md', '.codex/agents/custom.toml', 'LICENSE', '.gitignore'):
+            result = subprocess.run(['git', 'check-ignore', '--', name], cwd=self.target, capture_output=True)
+            self.assertEqual(result.returncode, 1, name)
+
+    def test_existing_gitignore_bytes_and_rules_are_preserved_without_duplicates(self):
+        self.target.mkdir()
+        original = b'# Custom rules\r\nbuild/\r\n!/AGENTS.md\r\n/PROJECT_CONFIG.md'
+        path = self.target / '.gitignore'
+        path.write_bytes(original)
+        self.configure()
+        self.cli('apply')
+        content = path.read_bytes()
+        self.assertTrue(content.startswith(original + b'\r\n'))
+        self.assertNotIn(b'\n', content.replace(b'\r\n', b''))
+        self.assertEqual(content.splitlines().count(b'/PROJECT_CONFIG.md'), 1)
+        self.assertEqual(content.splitlines().count(b'/AGENTS.md'), 1)
+        self.cli('apply')
+        self.assertEqual(path.read_bytes(), content)
+
+    @requires_symlinks
+    def test_gitignore_symlink_is_rejected_before_configuration(self):
+        self.target.mkdir()
+        outside = self.base / 'outside-ignore'
+        outside.write_text('Original\n')
+        (self.target / '.gitignore').symlink_to(outside)
+        self.cli('configure', self.answers, expected=1)
+        self.assertFalse((self.target / 'PROJECT_CONFIG.md').exists())
+        self.assertEqual(outside.read_text(), 'Original\n')
+
+    def test_gitignore_directory_blocks_generation_before_any_file_is_created(self):
+        self.configure()
+        (self.target / '.gitignore').unlink()
+        (self.target / '.gitignore').mkdir()
+        self.cli('apply', expected=1)
+        self.assertFalse((self.target / 'AGENTS.md').exists())
+        self.assertFalse((self.target / 'src').exists())
+
+    def test_existing_tracked_generated_files_stay_in_the_index(self):
+        self.target.mkdir()
+        subprocess.run(['git', 'init', str(self.target)], check=True, capture_output=True)
+        (self.target / 'README.md').write_text('Existing README\n')
+        subprocess.run(['git', 'add', 'README.md'], cwd=self.target, check=True, capture_output=True)
+        index = (self.target / '.git/index').read_bytes()
+        self.configure()
+        self.cli('apply', expected=2)
+        self.assertEqual((self.target / '.git/index').read_bytes(), index)
 
     def test_existing_documents_and_untracked_source_are_preserved(self):
         self.configure()

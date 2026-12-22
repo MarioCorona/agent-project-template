@@ -35,6 +35,8 @@ The root `PROJECT_CONFIG.md` stores one authoritative JSON block between `agent-
 
 Other configuration notes are preserved. For older configuration files, only unambiguous project identity, technology, and Git bullet fields are imported automatically. The agent reconciles remaining facts and any legacy summaries with the managed block. Do not manually duplicate or corrupt its markers. An invalid existing managed block fails without replacement.
 
+Saving partial or complete configuration also creates `.gitignore` or appends missing exclusions for `PROJECT_CONFIG.md`, `.agents-monitor.json` and `.agent-runtime/`, preserving the original rules and bytes. Inspection writes nothing.
+
 ## 3. Review and Apply
 
 ```sh
@@ -43,6 +45,8 @@ python3 scripts/initialize_project.py apply --target /path/to/project
 ```
 
 Apply requires complete applicable configuration. The dry run plans file operations without writing. Apply creates missing directories and files and classifies existing files as `unchanged` or `preserve`; it never replaces a differing project file. Destination symlinks and file/directory collisions are rejected during preflight, before generation. This is an initializer, not a transactional deployment system; an unexpected I/O failure may leave safely created files that a later run can inspect and complete.
+
+The additive `.gitignore` update is reported as `create`, `update` or `unchanged`. Apply appends exact root-relative exclusions for all generated file paths, including initial README/design/testing documents, instructions, adapters and license notices. It excludes no entire source, test, documentation or provider-agent directory. `.gitignore` and future application files remain eligible for version control. Repeating apply is idempotent; already tracked files stay tracked and no Git index operation is performed. To version selected generated documents, remove their exclusions after initialization.
 
 Reused toolkit files retain their MIT/SPDX notices. Apply copies the complete toolkit `LICENSE` to `docs/licenses/agents-monitor/LICENSE`; differing existing notices are preserved for reconciliation. A new `PROJECT_CONFIG.md` embeds the full toolkit notice so partial configuration is self-contained. Existing project notes and the application's root `LICENSE` are preserved; initialization does not choose an application license.
 

@@ -82,6 +82,8 @@ A durable phase journal and atomic file replacement support recovery from partia
 
 Authorized Git saving uses a checkpoint commit, stages only declared owned files plus the three recovery files, and preserves unrelated work. Existing staged changes, branch mismatch, hooks, permissions, or command failures can block the Git step while saved files remain local. A push is attempted once and verified with `ls-remote`. No force push or merge is attempted. Automatic failures are retained instead of retried each watcher tick. Configured Git hooks still run under their existing authority; they are outside the monitor's model-call guarantee.
 
+When initialization excludes untracked `AGENTS.md` and `CLAUDE.md`, their managed checkpoint blocks remain local; Git preservation skips those two instruction bridges and commits the canonical `docs/operations/guardian/RESUME.md` with the declared work. Already tracked instructions are still included. Ignored declared work or an ignored canonical recovery record blocks the Git step for reconciliation; the writer never force-adds excluded files.
+
 After examining a failure, the coordinator can explicitly retry the same journal without creating another checkpoint commit:
 
 ```sh
