@@ -39,9 +39,10 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
-    def install(self, expected=0, extra=()):
+    def install(self, expected=0, extra=(), languages=True, input_text=None):
+        language_args = ['--chat-language', 'English', '--documentation-language', 'English'] if languages else []
         result = self.run_command([sys.executable, str(self.source / 'scripts/install.py'),
-            '--prefix', str(self.prefix), '--bin-dir', str(self.bin), *extra], expected)
+            '--prefix', str(self.prefix), '--bin-dir', str(self.bin), *language_args, *extra], expected, input_text)
         value = json.loads(result.stdout if result.stdout else result.stderr)
         if expected == 0:
             self.installed = value
@@ -125,6 +126,81 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.assertFalse(self.prefix.exists())
         self.assertFalse(self.bin.exists())
 
+    def test_first_installation_without_language_choices_returns_two_questions(self):
+        result = self.install(expected=2, languages=False, extra=('--non-interactive',))
+        self.assertEqual([q['key'] for q in result['questions']], ['chat_language', 'documentation_language'])
+        self.assertTrue(all(q['default'] == 'English' for q in result['questions']))
+        self.assertFalse(self.prefix.exists())
+        self.assertFalse(self.bin.exists())
+
+    def test_installer_collects_independent_choices_and_reinstall_preserves_them(self):
+        result = self.install(languages=False, extra=('--interactive',), input_text='Spanish\nFrench\n')
+        self.assertEqual(result['language_preferences'], {'chat_language': 'Spanish', 'documentation_language': 'French'})
+        saved = (self.prefix / 'preferences.json').read_bytes()
+        again = self.install(languages=False, extra=('--non-interactive',))
+        self.assertEqual(again['language_preferences'], result['language_preferences'])
+        self.assertEqual((self.prefix / 'preferences.json').read_bytes(), saved)
+        inspected = json.loads(self.tool('init', self.project, '--non-interactive', expected=2).stdout)
+        self.assertEqual([(q['key'], q.get('default')) for q in inspected['questions'][:2]],
+                         [('chat_language', 'Spanish'), ('documentation_language', 'French')])
+        self.assertFalse(self.project.exists())
+
+    def test_installer_enter_confirms_english_defaults(self):
+        result = self.install(languages=False, extra=('--interactive',), input_text='\n\n')
+        self.assertEqual(result['language_preferences'], {'chat_language': 'English', 'documentation_language': 'English'})
+
+    def test_installer_partial_choices_survive_eof(self):
+        self.install(expected=2, languages=False, extra=('--interactive',), input_text='Spanish\n')
+        saved = json.loads((self.prefix / 'preferences.json').read_text())
+        self.assertEqual(saved, {'schema_version': 1, 'chat_language': 'Spanish'})
+        result = self.install(languages=False, extra=('--interactive',), input_text='English\n')
+        self.assertEqual(result['language_preferences'], {'chat_language': 'Spanish', 'documentation_language': 'English'})
+
+    def test_installer_language_dry_run_saves_no_preferences(self):
+        result = self.install(languages=False, extra=('--interactive', '--dry-run'), input_text='Spanish\nFrench\n')
+        self.assertEqual(result['status'], 'planned')
+        self.assertFalse(self.prefix.exists())
+        self.assertFalse(self.bin.exists())
+
+    def test_project_overrides_installation_defaults_without_changing_them(self):
+        self.install(languages=False, extra=('--interactive',), input_text='Spanish\nFrench\n')
+        saved = (self.prefix / 'preferences.json').read_bytes()
+        self.answers.update(chat_language='English', documentation_language='Spanish', purpose='Gestionar tareas del equipo.')
+        self.answer_file.write_text(json.dumps(self.answers, ensure_ascii=False))
+        self.initialize()
+        answers, _ = read_configuration(self.project)
+        self.assertEqual(answers['chat_language'], 'English')
+        self.assertEqual(answers['documentation_language'], 'Spanish')
+        self.assertEqual(answers['purpose'], 'Gestionar tareas del equipo.')
+        self.assertIn('Use English for chat and Spanish for project-authored documentation',
+                      (self.project / 'AGENTS.md').read_text())
+        self.assertIn('Gestionar tareas del equipo.', (self.project / 'README.md').read_text())
+        self.assertEqual((self.prefix / 'preferences.json').read_bytes(), saved)
+        self.assertEqual((self.project / 'docs/licenses/agents-monitor/LICENSE').read_bytes(), (ROOT / 'LICENSE').read_bytes())
+
+    def test_legacy_project_requests_only_missing_languages_and_preserves_other_answers(self):
+        self.install()
+        legacy = {k: v for k, v in self.answers.items() if k not in {'chat_language', 'documentation_language'}}
+        self.answer_file.write_text(json.dumps(legacy))
+        result = self.initialize(expected=2)
+        self.assertEqual([q['key'] for q in result['questions']], ['chat_language', 'documentation_language'])
+        self.assertEqual(read_configuration(self.project)[0], legacy)
+        result = self.tool('init', self.project, '--chat-language', 'French', '--documentation-language', 'Portuguese', '--non-interactive')
+        self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
+        self.assertEqual(read_configuration(self.project)[0], dict(legacy, chat_language='French', documentation_language='Portuguese'))
+
+    def test_changing_one_project_language_preserves_the_other_and_existing_instructions(self):
+        self.install()
+        self.answers.update(chat_language='Spanish', documentation_language='French')
+        self.answer_file.write_text(json.dumps(self.answers))
+        self.initialize()
+        original = (self.project / 'AGENTS.md').read_bytes()
+        result = self.tool('init', self.project, '--chat-language', 'German', '--non-interactive', expected=2)
+        self.assertIn('AGENTS.md', json.loads(result.stdout)['preserved'])
+        saved = read_configuration(self.project)[0]
+        self.assertEqual((saved['chat_language'], saved['documentation_language']), ('German', 'French'))
+        self.assertEqual((self.project / 'AGENTS.md').read_bytes(), original)
+
     def test_noninteractive_init_returns_questions_without_creating_project(self):
         self.install()
         result = json.loads(self.tool('init', self.project, '--non-interactive', expected=2).stdout)
@@ -158,9 +234,10 @@ class ToolkitInstallationTests(unittest.TestCase):
 
     def test_terminal_eof_retains_valid_answers_for_resume(self):
         self.install()
-        result = self.tool('init', self.project, '--interactive', input_text='Saved Name\n', expected=2)
+        result = self.tool('init', self.project, '--interactive', input_text='English\nEnglish\nSaved Name\n', expected=2)
         self.assertTrue(json.loads(result.stdout)['interrupted'])
-        self.assertEqual(read_configuration(self.project)[0], {'name': 'Saved Name'})
+        self.assertEqual(read_configuration(self.project)[0],
+                         {'chat_language': 'English', 'documentation_language': 'English', 'name': 'Saved Name'})
         self.answer_file.write_text(json.dumps({k: v for k, v in self.answers.items() if k != 'name'}))
         self.initialize()
         self.assertEqual(read_configuration(self.project)[0]['name'], 'Saved Name')

@@ -9,7 +9,8 @@ import os
 import subprocess
 import sys
 
-from toolkit_distribution import DEFAULT_REPOSITORY, bootstrap_command, install
+from toolkit_distribution import DEFAULT_REPOSITORY, bootstrap_command, defaults, destination, install, replace_file
+import project_languages as languages
 
 
 def main():
@@ -21,6 +22,11 @@ def main():
     parser.add_argument('--repository', help='Bootstrap-only Git URL; defaults to this toolkit repository')
     parser.add_argument('--ref', help='Bootstrap-only branch or tag; defaults to main')
     parser.add_argument('--shell', choices=('posix', 'powershell'), help='Bootstrap-only target shell; defaults to the current platform')
+    parser.add_argument('--chat-language', help='Default chat language for new projects; independent of documentation')
+    parser.add_argument('--documentation-language', help='Default documentation language for new projects')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--interactive', action='store_true', help='Ask missing language choices even with redirected stdin')
+    mode.add_argument('--non-interactive', action='store_true', help='Return missing language questions as JSON without prompting')
     args = parser.parse_args()
     try:
         if sys.version_info < (3, 11):
@@ -28,11 +34,46 @@ def main():
         if args.print_command:
             print(bootstrap_command(args.repository if args.repository is not None else DEFAULT_REPOSITORY,
                 args.ref if args.ref is not None else 'main', args.prefix, args.bin_dir, args.dry_run,
-                args.shell or ('powershell' if os.name == 'nt' else 'posix')))
+                args.shell or ('powershell' if os.name == 'nt' else 'posix'),
+                args.chat_language, args.documentation_language, args.non_interactive))
             return 0
         if any(value is not None for value in (args.repository, args.ref, args.shell)):
             raise ValueError('--repository, --ref and --shell require --print-command')
-        result = install(args.prefix, args.bin_dir, args.dry_run)
+        plan = install(args.prefix, args.bin_dir, dry_run=True)
+        prefix = destination(args.prefix if args.prefix is not None else defaults()[0])
+        choices, previous = languages.read_preferences(prefix)
+        for key in languages.KEYS:
+            value = getattr(args, key)
+            if value is not None:
+                choices[key] = languages.validate_language(value)
+        def save(values):
+            nonlocal previous
+            if args.dry_run:
+                return
+            prefix.mkdir(parents=True, exist_ok=True)
+            content = (json.dumps(dict(schema_version=1, **values), indent=2) + '\n').encode()
+            replace_file(prefix / languages.PREFERENCES, content, previous)
+            previous = content
+        if (args.interactive or sys.stdin.isatty() and not args.non_interactive and not args.dry_run) and any(key not in choices for key in languages.KEYS):
+            try:
+                languages.prompt(choices, save=save)
+            except (EOFError, KeyboardInterrupt):
+                if choices:
+                    save(choices)
+                print(json.dumps(dict(status='needs_answers', interrupted=True,
+                    questions=languages.questions([key for key in languages.KEYS if key not in choices]),
+                    language_preferences=choices, model_calls=0, monitor_started=False)), flush=True)
+                return 2
+        missing = [key for key in languages.KEYS if key not in choices]
+        if missing and not args.dry_run:
+            print(json.dumps(dict(status='needs_answers', questions=languages.questions(missing),
+                language_preferences=choices, model_calls=0, monitor_started=False), indent=2))
+            return 2
+        result = plan if args.dry_run else install(args.prefix, args.bin_dir)
+        if not args.dry_run:
+            save(choices)
+        result.update(language_preferences=choices, language_questions=languages.questions(missing),
+                      preferences_file=str(prefix / languages.PREFERENCES))
         print(json.dumps(result, indent=2))
         return 0
     except (OSError, ValueError, subprocess.SubprocessError) as error:

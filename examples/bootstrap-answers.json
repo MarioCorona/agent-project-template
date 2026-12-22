@@ -1,4 +1,6 @@
 {
+  "chat_language": "English",
+  "documentation_language": "English",
   "name": "Example Task Tracker",
   "purpose": "Track a small team's tasks.",
   "scope": "Create, list, and complete local tasks; exclude accounts and deployment.",
@@ -15,7 +17,10 @@
   "branch_policy": "Use a task branch; do not merge automatically.",
   "commit_policy": "Coordinator may commit completed and verified task changes.",
   "push_policy": "Do not push without an explicit project instruction.",
-  "native_tools": ["codex", "claude"],
+  "native_tools": [
+    "codex",
+    "claude"
+  ],
   "runtime_profile": "inherit",
   "delegation_scope": "Coordinator may delegate bounded tasks to the specialist roles; no recursive delegation.",
   "cost_policy": "Use existing session settings; ask before incurring a new paid service commitment."

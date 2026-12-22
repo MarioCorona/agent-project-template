@@ -21,13 +21,15 @@ DEFAULT_REPOSITORY = 'https://github.com/MarioCorona/agent-project-template.git'
 
 
 def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bin_dir=None,
-                      dry_run=False, shell='posix'):
+                      dry_run=False, shell='posix', chat_language=None, documentation_language=None,
+                      non_interactive=False):
     """Print-safe, standalone download/install command; rendering performs no I/O."""
     require(shell in {'posix', 'powershell'}, 'Unsupported bootstrap shell')
     require(isinstance(repository, str) and repository and not repository.startswith('-'), 'Invalid bootstrap repository')
     require(isinstance(ref, str) and ref and not ref.startswith('-'), 'Invalid bootstrap branch or tag')
     options = []
-    for flag, value in (('--prefix', prefix), ('--bin-dir', bin_dir)):
+    for flag, value in (('--prefix', prefix), ('--bin-dir', bin_dir),
+                        ('--chat-language', chat_language), ('--documentation-language', documentation_language)):
         if value is not None:
             require(isinstance(value, str) and value, 'Invalid bootstrap installation path')
             options.extend([flag, value])
@@ -35,6 +37,8 @@ def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bi
             'Bootstrap arguments must fit on one line')
     if dry_run:
         options.append('--dry-run')
+    if non_interactive:
+        options.append('--non-interactive')
     clone = ['git', 'clone', '--depth', '1', '--branch', ref, '--', repository]
     def literal(value):
         if shell == 'posix':

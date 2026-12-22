@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Project Bootstrap CLI
 
-This guide describes the low-level `initialize_project.py` interface. The agent conducts its configuration conversation, in Spanish by default, and records prose answers in English. This low-level CLI inspects persisted answers and applies file operations; it never prompts on stdin, executes configured commands, runs a model, commits, or pushes. Python 3.11 or later is required; the CLI uses only the standard library.
+This guide describes the low-level `initialize_project.py` interface. The agent starts in English by default, asks independently for chat and documentation languages, and records prose in the selected documentation language. It then follows the saved chat preference for the conversation. This low-level CLI inspects persisted answers and applies file operations; it never prompts on stdin, executes configured commands, runs a model, commits, or pushes. Python 3.11 or later is required; the CLI uses only the standard library.
 
 The [installed `agents-monitor init` front end](../docs/installation.md) reuses this implementation and adds an optional English terminal wizard, one-command preview/generation, resumable answers, and a toolkit version record. Noninteractive use keeps the agent-led workflow below. Monitor/model execution remains a separate opt-in operation.
 
@@ -19,7 +19,7 @@ python3 scripts/initialize_project.py inspect --target /path/to/project
 
 This command does not create the target directory. It returns saved answers, missing question keys, and up to 100 existing root entries as JSON. The agent must read relevant existing project files and instructions before asking; the directory inventory alone is not a project analysis. Reuse confirmed facts and user decisions instead of asking them again. Resolve routine technical choices within existing authority and present only user-owned decisions to the user.
 
-The configuration covers project identity and scope, technologies and deferred choices, independent HLD and LLD approval authorities, verification requirements, Git policies, and runtime selection. Agent approval criteria are requested only for a design type whose authority is `agents`. An empty `native_tools` list explicitly selects manual handoffs. Native runtime questions apply only to selected native tools.
+The first questions select `chat_language` and `documentation_language` independently, with English defaults. Existing confirmed language choices are not requested again; older configurations missing them retain their other answers and request only the missing decisions. The configuration also covers project identity and scope, technologies and deferred choices, independent HLD and LLD approval authorities, verification requirements, Git policies, and runtime selection. Agent approval criteria are requested only for a design type whose authority is `agents`. An empty `native_tools` list explicitly selects manual handoffs. Native runtime questions apply only to selected native tools.
 
 ## 2. Save Confirmed Answers
 
@@ -31,7 +31,7 @@ python3 scripts/initialize_project.py configure --target /path/to/project --answ
 
 Use the [illustrative answer file](../examples/bootstrap-answers.json) for the accepted field names and types, not as project defaults or permission. Partial answers are allowed. Existing answers are retained unless the patch explicitly changes them; nested per-role runtime patches preserve other saved roles and settings. `inspect` in a new process asks only for remaining fields. Unknown keys, duplicate JSON keys, invalid types, and unsupported choices fail before writing.
 
-The root `PROJECT_CONFIG.md` stores one authoritative JSON block between `agent-project-config:start` and `agent-project-config:end` markers, with `schema_version: 1` and an `answers` object. Null or missing fields are unanswered. The JSON is documentation and data, never executable input. Keep all prose values in English; the agent is responsible for translation and meaning, as the CLI does not detect language.
+The root `PROJECT_CONFIG.md` stores one authoritative JSON block between `agent-project-config:start` and `agent-project-config:end` markers, with `schema_version: 1` and an `answers` object. Null or missing fields are unanswered. The JSON is documentation and data, never executable input. Keep prose values in the selected `documentation_language`; `chat_language` controls conversation independently. Both are required choices, with English offered as the default. Preserve JSON keys and structured policy values. The CLI records preferences without detecting or translating prose.
 
 Other configuration notes are preserved. For older configuration files, only unambiguous project identity, technology, and Git bullet fields are imported automatically. The agent reconciles remaining facts and any legacy summaries with the managed block. Do not manually duplicate or corrupt its markers. An invalid existing managed block fails without replacement.
 

@@ -45,7 +45,7 @@ A requested native setting does not prove compaction occurred, was timely, or pr
 
 The host supplies genuine current context measurements and performs compaction itself. These commands do not invoke a model or a native `/compact` action.
 
-1. At meaningful work boundaries, maintain a small English JSON [handoff](../examples/guardian/compaction-handoff.json): task, decisions, exact governing revisions, unresolved findings, evidence hashes, and next action. `governing_revisions.target` must match the assignment; each assigned dependency uses `dependency:<name>`. Coordinator handoffs use `run_id: null`. Limits are 16 KiB, eight evidence references, and workspace-relative paths without symlinks.
+1. At meaningful work boundaries, maintain a small JSON [handoff](../examples/guardian/compaction-handoff.json) with prose in the selected documentation language and unchanged machine keys: task, decisions, exact governing revisions, unresolved findings, evidence hashes, and next action. `governing_revisions.target` must match the assignment; each assigned dependency uses `dependency:<name>`. Coordinator handoffs use `run_id: null`. Limits are 16 KiB, eight evidence references, and workspace-relative paths without symlinks.
 2. Submit a monotonically increasing observation sequence. Declare `--safe-point` only after writes and tool operations have settled. For a reserved specialist with an actual 200000-token capacity:
 
    ```sh

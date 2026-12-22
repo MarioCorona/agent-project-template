@@ -45,7 +45,8 @@ class RemoteInstallationTests(unittest.TestCase):
         return result.stdout
 
     def command(self, **options):
-        values = dict(repository=self.repository, prefix=str(self.prefix), bin_dir=str(self.bin), shell=self.shell)
+        values = dict(repository=self.repository, prefix=str(self.prefix), bin_dir=str(self.bin), shell=self.shell,
+                      chat_language='English', documentation_language='English', non_interactive=True)
         values.update(options)
         return bootstrap_command(**values)
 
@@ -69,6 +70,7 @@ class RemoteInstallationTests(unittest.TestCase):
         self.assertEqual(installed['source_revision'], self.revision)
         self.assertEqual(installed['model_calls'], 0)
         self.assertFalse(installed['monitor_started'])
+        self.assertEqual(installed['language_preferences'], {'chat_language': 'English', 'documentation_language': 'English'})
         self.assertEqual(list(self.downloads.iterdir()), [])
         self.source.rename(self.base / 'source-moved')
         check = subprocess.run([installed['command'], '--version'], cwd=self.base,
@@ -79,7 +81,8 @@ class RemoteInstallationTests(unittest.TestCase):
     def test_printing_command_performs_no_download_or_install(self):
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/install.py'), '--print-command',
             '--repository', self.repository, '--prefix', str(self.prefix), '--bin-dir', str(self.bin),
-            '--shell', self.shell], env=self.env, capture_output=True, text=True, timeout=10)
+            '--shell', self.shell, '--chat-language', 'English', '--documentation-language', 'English',
+            '--non-interactive'], env=self.env, capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), self.command())
         self.assertFalse(self.prefix.exists())
@@ -109,6 +112,13 @@ class RemoteInstallationTests(unittest.TestCase):
     def test_dry_run_downloads_but_creates_no_persistent_installation(self):
         installed = json.loads(self.execute(self.command(dry_run=True)).stdout)
         self.assertEqual(installed['status'], 'planned')
+        self.assertFalse(self.prefix.exists())
+        self.assertFalse(self.bin.exists())
+        self.assertEqual(list(self.downloads.iterdir()), [])
+
+    def test_unattended_bootstrap_requires_language_choices_before_installing(self):
+        result = self.execute(self.command(chat_language=None, documentation_language=None), expected=1)
+        self.assertEqual(json.loads(result.stdout)['status'], 'needs_answers')
         self.assertFalse(self.prefix.exists())
         self.assertFalse(self.bin.exists())
         self.assertEqual(list(self.downloads.iterdir()), [])

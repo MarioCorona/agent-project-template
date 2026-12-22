@@ -84,7 +84,7 @@ Saving files, writing structured state, Git operations, and many local checks do
 
 ## Resume Documents
 
-Use `docs/operations/guardian/RESUME.md` as the canonical human-readable recovery record, backed by the existing runtime ledger for machine state. Keep its prose and the root-file summaries in English.
+Use `docs/operations/guardian/RESUME.md` as the canonical human-readable recovery record, backed by the existing runtime ledger for machine state. Keep its prose and root-file summaries in the consuming project's selected documentation language, with English as the fallback. This language preference does not change machine keys or recovery invariants.
 
 Both `AGENTS.md` and `CLAUDE.md` must contain a compact, explicitly delimited operational checkpoint block with the same checkpoint ID, written without replacing user instructions or saved preferences. Each block includes actual current task and phase, unfinished work or blockers, last validation status, the immediate next action, the base Git revision, and a reference to the canonical record. A link alone does not meet the user's requirement to leave current state in both entry points.
 

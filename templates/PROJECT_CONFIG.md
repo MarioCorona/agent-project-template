@@ -7,13 +7,15 @@ SPDX-License-Identifier: MIT
 
 ## Saved Initialization Answers
 
-The managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. All prose answers must be recorded in English. Preferences may change at any time.
+The managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. Record prose in the selected documentation language. Chat and documentation languages are independent; English is the default until a choice is confirmed. Preferences may change at any time.
 
 <!-- agent-project-config:start -->
 ```json
 {
   "schema_version": 1,
   "answers": {
+    "chat_language": null,
+    "documentation_language": null,
     "name": null,
     "purpose": null,
     "scope": null,

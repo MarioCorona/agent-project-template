@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT
 
 # Documentation Rules
 
-Use lowercase names for all project directories. Write all documentation in English. Distinguish confirmed facts from assumptions and open decisions. Adapt templates to the project and explain when a section is not applicable rather than inventing content.
+Use lowercase names for all project directories. Write project-authored documentation in the saved `documentation_language` from `PROJECT_CONFIG.md`; use English while no preference is confirmed. Chat uses its independent `chat_language` preference. Toolkit scaffolding starts in English and must be adapted by the project agent; preserve machine keys, identifiers and license text. Distinguish confirmed facts from assumptions and open decisions. Adapt templates to the project and explain when a section is not applicable rather than inventing content.
 
 ## Requirements
 

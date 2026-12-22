@@ -72,7 +72,7 @@ The example polls every 60 seconds normally, 30 in preparation, and 15 after a c
 
 ## Durable Work and Git Preservation
 
-Use [the resume-record example](../examples/guardian/resume-record.json) as a schema, supplying English task, phase, unfinished work, next action, validation status, and explicit `owned_paths`. Keep it current at meaningful assignment and handoff boundaries through `save-work`; no extra model turn is required per heartbeat. The record is limited to 16 KiB and 64 file paths. It is the source of semantic recovery information: an emergency fallback cannot reconstruct decisions never recorded.
+Use [the resume-record example](../examples/guardian/resume-record.json) as a schema, supplying task, phase, unfinished work, next action and validation status in the selected documentation language, and explicit `owned_paths`. Keep it current at meaningful assignment and handoff boundaries through `save-work`; no extra model turn is required per heartbeat. The record is limited to 16 KiB and 64 file paths. It is the source of semantic recovery information: an emergency fallback cannot reconstruct decisions never recorded.
 
 At interruption, the launcher first stops its own process group and records an interrupted run. The watcher or last finished launcher then performs one automatic checkpoint attempt for that incident. It waits while any locally supervised execution remains claimed/running. A crashed or orphaned claim needs reconciliation; the monitor does not kill a reused PID from an old record or commit while a writer might still be active.
 

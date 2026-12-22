@@ -10,6 +10,7 @@ import runpy
 import sys
 
 import initialize_project as bootstrap
+import project_languages as languages
 from toolkit_distribution import ROOT, describe, replace_file, require
 
 PROJECT_RECORD = '.agents-monitor.json'
@@ -35,7 +36,7 @@ def project_record(root, toolkit):
     return path, previous
 
 
-def initialize(target, answers_file=None, interactive=False, dry_run=False):
+def initialize(target, answers_file=None, interactive=False, dry_run=False, language_choices=None):
     target = target.expanduser()
     require(not target.is_symlink(), 'Target must not be a symlink')
     root = target.absolute().resolve()
@@ -57,20 +58,31 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False):
         patch = bootstrap.load_json(answers_file.read_text(encoding='utf-8'))
         bootstrap.validate_answers(patch)
         answers = bootstrap.merge_answers(answers, patch)
+    if language_choices:
+        bootstrap.validate_answers(language_choices)
+        answers = bootstrap.merge_answers(answers, language_choices)
     missing = bootstrap.missing_answers(answers)
+    defaults = languages.installation_defaults(ROOT)
+    def questions(keys):
+        return [dict(key=key, question=bootstrap.QUESTIONS[key],
+                     **({'default': defaults[key]} if key in languages.KEYS else {})) for key in keys]
     if interactive and missing:
-        print('Initialization saves project documentation in English. Enter prose answers in English.\n'
+        print('English is the default. Choose chat and documentation languages independently.\n'
+              'Enter prose answers in the selected documentation language.\n'
               'Only missing decisions are requested. EOF or Ctrl-C saves valid answers for later.\n'
               'List/object fields use JSON. No model, monitor or project check is started.', file=sys.stderr)
         try:
             while missing:
                 key = missing[0]
-                print(key + ': ' + bootstrap.QUESTIONS[key], file=sys.stderr)
+                suffix = ' [default: ' + defaults[key] + ']' if key in languages.KEYS else ''
+                print(key + ': ' + bootstrap.QUESTIONS[key] + suffix, file=sys.stderr)
                 if key in bootstrap.LIST_FIELDS:
                     print('Enter a JSON array (for example [] or ["codex"]).', file=sys.stderr)
                 elif key == 'runtime_settings':
                     print('Enter a JSON object keyed by provider and role, with model/effort settings.', file=sys.stderr)
                 value = input().strip()
+                if key in languages.KEYS:
+                    value = value or defaults[key]
                 try:
                     patch = {key: bootstrap.load_json(value) if key in bootstrap.LIST_FIELDS or key == 'runtime_settings' else value}
                     bootstrap.validate_answers(patch)
@@ -85,14 +97,13 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False):
         except (EOFError, KeyboardInterrupt):
             if not dry_run and answers:
                 save_answers(root, answers, existing, previous_config)
-            return dict(status='needs_answers', interrupted=True, questions=[
-                dict(key=k, question=bootstrap.QUESTIONS[k]) for k in bootstrap.missing_answers(answers)],
+            return dict(status='needs_answers', interrupted=True, questions=questions(bootstrap.missing_answers(answers)),
                 target=str(root), model_calls=0, monitor_started=False)
     if missing:
         if not dry_run and answers_file is not None:
             save_answers(root, answers, existing, previous_config)
         return dict(status='needs_answers', target=str(root), answers=answers,
-                    questions=[dict(key=k, question=bootstrap.QUESTIONS[k]) for k in missing],
+                    questions=questions(missing),
                     model_calls=0, monitor_started=False)
     # Preflight every destination before saving complete configuration or generating files.
     preview = bootstrap.apply_project(root, answers, dry_run=True)
@@ -130,8 +141,10 @@ def main():
     sub = parser.add_subparsers(dest='command')
     command = sub.add_parser('init', help='Inspect, collect missing answers, preview and initialize a project')
     command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
-    command.add_argument('--answers', type=Path, help='English configuration answers as a JSON object')
+    command.add_argument('--answers', type=Path, help='Confirmed configuration as JSON; prose uses the selected documentation language')
     command.add_argument('--dry-run', action='store_true', help='Preview without saving answers or creating files')
+    command.add_argument('--chat-language', help='Explicit project chat language; overrides the saved choice')
+    command.add_argument('--documentation-language', help='Explicit project documentation language; overrides the saved choice')
     mode = command.add_mutually_exclusive_group()
     mode.add_argument('--interactive', action='store_true', help='Ask missing questions even when stdin is redirected')
     mode.add_argument('--non-interactive', action='store_true', help='Return missing questions as JSON; never prompt')
@@ -147,7 +160,8 @@ def main():
             parser.print_help()
             return 0
         result = initialize(args.target, args.answers,
-                            args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run)
+                            args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run,
+                            {key: getattr(args, key) for key in languages.KEYS if getattr(args, key) is not None})
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 2 if result['status'] in {'needs_answers', 'needs_reconciliation'} else 0
     except (OSError, ValueError) as error:

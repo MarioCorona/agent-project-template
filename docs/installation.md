@@ -67,19 +67,35 @@ python3 scripts/install.py --prefix /path/to/toolkit-storage --bin-dir /path/to/
 
 Both paths must be outside the source checkout. Installation refuses symlinked destinations, unrelated existing commands and user-edited managed launchers. It retains earlier snapshots on reinstall. Existing snapshot content is verified before reuse. Interrupted installation can be rerun with the same source and destination; unrelated file changes require reconciliation.
 
+## Independent Language Preferences
+
+The installer asks separately for `chat_language` and `documentation_language`, offering English for each. Enter a language name or tag; press Enter to confirm the displayed default. Choices are saved in `<prefix>/preferences.json`, outside immutable snapshots, and preserved across reinstalls. A project always keeps its own confirmed choices in `PROJECT_CONFIG.md`; changing installation defaults does not change existing project preferences.
+
+For unattended installation, provide both choices explicitly:
+
+```sh
+python3 scripts/install.py --chat-language Spanish --documentation-language English --non-interactive
+```
+
+A noninteractive first installation without both choices returns `needs_answers`, exit 2, and the missing questions instead of inventing answers. Reinstalling with saved choices does not ask again. EOF/Ctrl-C preserves valid partial choices for resuming. A dry run saves no preference file. `--print-command` never prompts and forwards language flags and `--non-interactive` into the generated download command.
+
+Projects request only missing language choices, suggesting installation defaults (or English without an installation). Confirmed project settings override installation suggestions. Explicit `init --chat-language ... --documentation-language ...` flags or answer-file patches change those choices independently. Existing files are preserved and any required document/instruction changes are reported for reconciliation. Existing version pins remain enforced; this is not an automatic project migration.
+
+New generated instructions name both selected languages. Shared contracts, initial scaffolding, machine keys, stable identifiers, filenames and MIT notices retain their canonical form; the project agent adapts project-authored prose according to the saved documentation preference. Historical validation reports retain the language and evidence of their original trials.
+
 ## Initialize a Project
 
 ```sh
 agents-monitor init /path/to/my-project
 ```
 
-The target may be new or existing. In a terminal, the command asks only unanswered applicable questions, saves each valid answer in `PROJECT_CONFIG.md`, shows the file plan, and applies it. Questions and prose answers use English because the saved project documentation is English. Lists such as verification checks and selected tools use JSON arrays; manual handoffs are explicitly selected with `[]` for `native_tools`. Choosing agents as a design approval authority adds the corresponding approval-criteria question. Optional monitor/routing/compaction settings are not inferred.
+The target may be new or existing. In a terminal, the command first asks for chat and documentation languages independently, then asks only unanswered applicable questions, saves each valid answer in `PROJECT_CONFIG.md`, shows the file plan, and applies it. Both language defaults are English, or the installation's saved choices when available. Prose answers use the selected documentation language; the agent follows the independent chat preference. The CLI prompts and canonical scaffolding are supplied in English; agents adapt project documents to the selected language before authoring or completing them. No translation model is invoked by initialization. Lists such as verification checks and selected tools use JSON arrays; manual handoffs are explicitly selected with `[]` for `native_tools`. Choosing agents as a design approval authority adds the corresponding approval-criteria question. Optional monitor/routing/compaction settings are not inferred.
 
 EOF or Ctrl-C stops the wizard and retains valid answers for the next invocation. Invalid answers are requested again. The complete configuration is preflighted before generation; a destination collision leaves existing files untouched. Existing customized instructions, README files, adapters and source are preserved and listed for reconciliation. The command refuses toolkit checkouts and snapshots as consuming projects.
 
 Generation creates draft design documents, reusable role/template files and only the selected adapters. It validates their static contracts, then records the exact toolkit content hash and source revision (when available) in `.agents-monitor.json`. Keep that record alongside the project's generated configuration. A revision is provenance; the content hash identifies the payload even when installation came from an edited checkout or an archive.
 
-In non-terminal environments, `init` returns unanswered questions as JSON instead of blocking for input. An agent can use that output to conduct the configuration conversation in the user's language and translate confirmed prose into English. Save confirmed answers in a JSON file, then run:
+In non-terminal environments, `init` returns unanswered questions as JSON instead of blocking for input. An agent can use that output to conduct the configuration conversation in the user's language and record confirmed prose in the selected documentation language. Save confirmed answers in a JSON file, then run:
 
 ```sh
 agents-monitor init /path/to/my-project --answers /path/to/confirmed-answers.json --non-interactive

@@ -25,7 +25,7 @@ Then initialize a new or existing project using the installed command:
 agents-monitor init /path/to/my-project
 ```
 
-The terminal wizard asks only missing configuration questions. For agent/script use, pass `--answers /path/to/confirmed-answers.json --non-interactive`; use `--dry-run` to preview without writing. Existing project files and saved preferences are preserved. Initialization makes no model calls and starts no monitor.
+The terminal wizard asks only missing configuration questions. Installation and initialization ask independently for chat and documentation languages, with English defaults. For agent/script use, pass `--answers /path/to/confirmed-answers.json --non-interactive`; use `--dry-run` to preview without writing. Existing project files and saved preferences are preserved. Initialization makes no model calls and starts no monitor.
 
 ## License
 
@@ -73,7 +73,7 @@ python3 -m unittest discover -s test -v
 
 Follow the [initialization workflow](rules/project-initialization.md). Inspect existing project context, ask only for missing preferences, and save answers in the consuming project's root `PROJECT_CONFIG.md`. Then create the structure without overwriting existing files.
 
-The installed `agents-monitor init` command offers an English terminal wizard or accepts confirmed answer files. For an agent-led conversation, the low-level CLI saves confirmed English answers and generates files. Its individual steps remain available:
+The installed `agents-monitor init` command offers an English terminal wizard or accepts confirmed answer files. For an agent-led conversation, the low-level CLI saves language choices and confirmed prose in the selected documentation language, then generates files. Its individual steps remain available:
 
 ```sh
 python3 scripts/initialize_project.py inspect --target /path/to/project

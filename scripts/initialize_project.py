@@ -11,8 +11,10 @@ import sys
 
 try:
     from .validate_adapters import ROLES, validate
+    from . import project_languages as languages
 except ImportError:
     from validate_adapters import ROLES, validate
+    import project_languages as languages
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 for stream in (sys.stdout, sys.stderr):
@@ -21,6 +23,7 @@ for stream in (sys.stdout, sys.stderr):
 START = '<!-- agent-project-config:start -->'
 END = '<!-- agent-project-config:end -->'
 QUESTIONS = {
+    **languages.QUESTIONS,
     'name': 'What is the project name?',
     'purpose': 'What is the project purpose?',
     'scope': 'What is the initial scope?',
@@ -86,6 +89,7 @@ def read_configuration(root):
     if START not in text and END not in text:
         # Import only unambiguous legacy fields. Other notes stay untouched.
         labels = {'Name': 'name', 'Purpose': 'purpose', 'Initial scope': 'scope',
+                  'Chat language': 'chat_language', 'Documentation language': 'documentation_language',
                   'Project type': 'project_type', 'Selected technologies': 'technologies',
                   'Technology decisions intentionally left open': 'deferred_technologies',
                   'Branch policy': 'branch_policy', 'Commit policy': 'commit_policy', 'Push policy': 'push_policy'}
@@ -121,7 +125,9 @@ def validate_answers(answers):
     for key, value in answers.items():
         if value is None:
             continue
-        if key in LIST_FIELDS:
+        if key in languages.KEYS:
+            languages.validate_language(value)
+        elif key in LIST_FIELDS:
             if not isinstance(value, list) or any(not isinstance(v, str) or not v.strip() for v in value):
                 fail(f'{key} must be a list of nonempty strings')
             if key == 'native_tools' and (len(set(value)) != len(value) or set(value) - {'codex', 'claude'}):
@@ -206,7 +212,7 @@ def configuration_text(answers, existing):
         license_text = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8').strip()
         prefix = ('<!--\nSPDX-FileCopyrightText: 2026 Mario Corona\nSPDX-License-Identifier: MIT\n\n' +
                   license_text + '\n-->\n\n# Project Configuration\n\n')
-    return prefix.rstrip() + '\n\n## Saved Initialization Answers\n\nThe managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. All prose answers must be recorded in English. Preferences may change at any time.\n\n' + block + '\n'
+    return prefix.rstrip() + '\n\n## Saved Initialization Answers\n\nThe managed JSON block is the authoritative configuration. Preserve other notes; reconcile legacy summaries when their meaning conflicts with these answers. Null or missing values are unanswered. Record prose in the selected documentation language; chat and documentation languages are independent. English is the default until a choice is confirmed. Preferences may change at any time.\n\n' + block + '\n'
 
 
 def merge_answers(current, patch):
@@ -246,6 +252,8 @@ def render_files(answers):
     hld = files['docs/design/HLD.md'].replace('<Project Name>', answers['name'])
     files['docs/design/HLD.md'] = hld.replace('<State goals, expected outcomes, scope, and explicit exclusions from confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'] + '\n\nScope exclusions and measurable outcomes remain to be designed.')
     files['docs/testing/README.md'] += '\n## Configured Completion Checks\n\n' + text_list(answers['verification_checks']) + '\n\nThese requirements are recorded, not executed by initialization. Setup details and additional checks remain to be designed.\n'
+    files['AGENTS.md'] = files['AGENTS.md'].replace('<Chat Language>', answers['chat_language']).replace(
+        '<Documentation Language>', answers['documentation_language'])
     tools = answers['native_tools']
     if 'claude' in tools:
         files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text(encoding='utf-8')
@@ -328,7 +336,7 @@ def main():
         command = sub.add_parser(name)
         command.add_argument('--target', type=Path, required=True)
         if name == 'configure':
-            command.add_argument('--answers', type=Path, required=True, help='English answers in a JSON object; partial answers are allowed')
+            command.add_argument('--answers', type=Path, required=True, help='Confirmed answers in a JSON object; use the selected documentation language for prose')
         if name == 'apply':
             command.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
@@ -352,7 +360,9 @@ def main():
             result = {'status': 'configured' if not missing else 'partial', 'missing': missing}
         elif args.command == 'inspect':
             missing = missing_answers(answers)
-            result = {'answers': answers, 'questions': [{'key': key, 'question': QUESTIONS[key]} for key in missing],
+            defaults = languages.installation_defaults(REPOSITORY)
+            result = {'answers': answers, 'questions': [dict(key=key, question=QUESTIONS[key],
+                **({'default': defaults[key]} if key in languages.KEYS else {})) for key in missing],
                       'existing_root_entries': sorted(p.name for p in root.iterdir())[:100] if root.exists() else [],
                       'status': 'ready' if not missing else 'needs_answers'}
         else:

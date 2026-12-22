@@ -18,8 +18,9 @@ SPDX-License-Identifier: MIT
 
 ## Language
 
-- Communicate with the user in Spanish by default; switch to English when requested.
-- Write all documentation in English, including `AGENTS.md` and `CLAUDE.md`.
+- Use <Chat Language> for chat and <Documentation Language> for project-authored documentation, following `chat_language` and `documentation_language` in `PROJECT_CONFIG.md`. Honor explicit user changes independently.
+- English is the fallback while a language choice is unanswered; ask for both choices before initialization completes.
+- Toolkit scaffolding and shared contracts are supplied in English. Adapt project documents to the selected documentation language before authoring or completing them; preserve machine keys, stable identifiers, paths and MIT notices.
 
 ## Project Structure and Documentation
 

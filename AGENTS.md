@@ -12,8 +12,9 @@ SPDX-License-Identifier: MIT
 
 ## Language
 
-- Communicate with the user in Spanish by default. Switch to English when requested.
-- Write all project documentation in English, including `AGENTS.md` and `CLAUDE.md`.
+- Communicate with the user in English by default. Honor explicit user language preferences.
+- Use English as the default documentation language. Ask separately for chat and documentation languages during installation and consuming-project initialization, and preserve saved choices.
+- Consuming projects follow their saved `chat_language` and `documentation_language` independently. Toolkit source documentation remains English unless the user explicitly requests otherwise.
 
 ## Evolving Instructions
 
