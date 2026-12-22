@@ -86,6 +86,8 @@ Partial answers persist across sessions. Repeated clean runs preserve identical 
 
 Initialization creates or appends to the consuming project's `.gitignore`, excluding every generated file by its exact path and the private runtime directory. Application code and future documents remain eligible for Git. Existing ignore rules and tracked files are preserved; see the [installation guide](docs/installation.md) for details.
 
+After installing a newer toolkit, preview project migration with `agents-monitor update . --dry-run`, then apply it with `agents-monitor update .`. The updater preserves saved configuration and local changes, stops on conflicting edits, creates recovery backups, and advances the version pin only after validation. See the [update workflow](docs/installation.md#update-an-initialized-project) for reviewed custom-file retention and older-project baselines.
+
 ## Operating a Consuming Project
 
 The [coordinator workflow guide](docs/coordinator-workflow.md) describes how a Claude Code session opened inside an initialized project runs the design-first cycle: briefs and assignments, `plan-runtime`/`launch`/`confirm-progress`/`accept-completion`, evidence and write scopes, failure modes, budgets, and a worked example.

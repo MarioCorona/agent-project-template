@@ -12,7 +12,7 @@ import sys
 import initialize_project as bootstrap
 import project_languages as languages
 import initialization_questions as wizard
-from toolkit_distribution import ROOT, describe, replace_file, require
+from toolkit_distribution import ROOT, describe, hashes, replace_file, require
 
 PROJECT_RECORD = '.agents-monitor.json'
 
@@ -34,11 +34,11 @@ def project_record(root, toolkit):
         require(isinstance(record, dict) and record.get('schema_version') == 1 and
                 isinstance(record.get('toolkit'), dict), 'Invalid existing project toolkit record; preserve and reconcile it')
         require(record['toolkit'].get('content_sha256') == toolkit['content_sha256'],
-                'This project is pinned to another toolkit snapshot. Use that snapshot; project upgrades are not automatic.')
+                'This project is pinned to another toolkit snapshot. Use that snapshot or run agents-monitor update to migrate explicitly.')
     return path, previous
 
 
-def initialize(target, answers_file=None, interactive=False, dry_run=False, language_choices=None, advanced=False):
+def consuming_root(target):
     target = target.expanduser()
     require(not target.is_symlink(), 'Target must not be a symlink')
     root = target.absolute().resolve()
@@ -49,6 +49,11 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
                     for parent in (root, *root.parents)),
             'Do not initialize a toolkit checkout or snapshot as a consuming project')
     require(not root.exists() or root.is_dir(), 'Target must be a directory')
+    return root
+
+
+def initialize(target, answers_file=None, interactive=False, dry_run=False, language_choices=None, advanced=False):
+    root = consuming_root(target)
     answers, existing = bootstrap.read_configuration(root)
     config_path = bootstrap.safe_path(root, 'PROJECT_CONFIG.md')
     previous_config = config_path.read_bytes() if config_path.exists() else None
@@ -130,7 +135,12 @@ def initialize(target, answers_file=None, interactive=False, dry_run=False, lang
                     model_calls=0, monitor_started=False)
     save_answers(root, answers, existing, previous_config)
     result = bootstrap.apply_project(root, answers)
-    record = dict(schema_version=1, toolkit=toolkit, status=result['status'])
+    baseline = hashes({name: content.encode('utf-8') for name, content in bootstrap.render_files(answers).items()})
+    previous_baseline = bootstrap.load_json(previous_record.decode()).get('generated_files', {}) if previous_record else {}
+    for name in result['preserved']:
+        if name in previous_baseline:
+            baseline[name] = previous_baseline[name]
+    record = dict(schema_version=1, toolkit=toolkit, status=result['status'], generated_files=baseline)
     content = (json.dumps(record, indent=2) + '\n').encode()
     if content != previous_record:
         replace_file(record_path, content, previous_record)
@@ -160,6 +170,11 @@ def main():
     mode = command.add_mutually_exclusive_group()
     mode.add_argument('--interactive', action='store_true', help='Ask missing questions even when stdin is redirected')
     mode.add_argument('--non-interactive', action='store_true', help='Return missing questions as JSON; never prompt')
+    command = sub.add_parser('update', help='Migrate an initialized project while preserving preferences and local edits')
+    command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
+    command.add_argument('--dry-run', action='store_true', help='Preview migration and conflicts without project writes')
+    command.add_argument('--from-snapshot', type=Path, help='Verified older snapshot for legacy projects without generated-file hashes')
+    command.add_argument('--keep', action='append', default=[], metavar='PATH', help='Explicitly retain a reviewed local file during migration; repeat for multiple files')
     sub.add_parser('guardian', help='Forward arguments to the installed guardian CLI')
     args = parser.parse_args(argv)
     try:
@@ -168,12 +183,16 @@ def main():
             description = describe()
             print(json.dumps({key: description[key] for key in ('content_sha256', 'source_revision')}, indent=2))
             return 0
-        if args.command != 'init':
+        if args.command == 'update':
+            from project_update import update
+            result = update(consuming_root(args.target), dry_run=args.dry_run, from_snapshot=args.from_snapshot, keep=args.keep)
+        elif args.command == 'init':
+            result = initialize(args.target, args.answers,
+                                args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run,
+                                {key: getattr(args, key) for key in languages.KEYS if getattr(args, key) is not None}, args.advanced)
+        else:
             parser.print_help()
             return 0
-        result = initialize(args.target, args.answers,
-                            args.interactive or sys.stdin.isatty() and not args.non_interactive, args.dry_run,
-                            {key: getattr(args, key) for key in languages.KEYS if getattr(args, key) is not None}, args.advanced)
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 2 if result['status'] in {'needs_answers', 'needs_reconciliation'} else 0
     except (OSError, ValueError) as error:

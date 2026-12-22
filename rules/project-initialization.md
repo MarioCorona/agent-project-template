@@ -36,4 +36,6 @@ Copy the ADR and audit templates to `docs/design/adr/ADR-TEMPLATE.md` and `docs/
 
 Preserve project preferences when updating templates. Permissions granted to maintain this repository do not establish a consuming project's Git policy.
 
+Use `agents-monitor update --dry-run` and the [migration workflow](../docs/installation.md#update-an-initialized-project) to preview an explicitly authorized toolkit upgrade. Update preserves configuration bytes, compares generated files with their original baseline, backs up replacements and changes the project pin only after static validation. Never delete the version record or overwrite customized files to bypass conflicts. `--keep PATH` explicitly retains a reviewed custom file; it does not apply upstream changes to it. Reconcile retained provider adapters that would otherwise mix versions. Legacy projects require a verified original snapshot when they lack recorded generated-file hashes.
+
 When configuring native agents, follow [the runtime adapter guide](runtime-adapters.md) to confirm tool selection and model inheritance or explicit per-role settings. Copy the selected adapter templates only after their shared instructions exist, preserve existing configurations, and distinguish static validation from actual host discovery and model execution.

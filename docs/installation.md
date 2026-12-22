@@ -138,7 +138,55 @@ Repeating initialization with the same snapshot and unchanged configuration pres
 python3 /path/to/toolkit-storage/versions/RECORDED_CONTENT_SHA256/scripts/agents_monitor.py init /path/to/my-project
 ```
 
-New `doctor` and project `update` commands are not implemented in this increment. Upgrading the shared tool through the installer preserves existing project pins and customizations; migration remains explicit reconciliation work.
+## Update an Initialized Project
+
+First rerun the installer to obtain the desired toolkit version. Installing the shared tool preserves project pins; `update` explicitly migrates a project to that installed version without downloading another release:
+
+```sh
+agents-monitor update /path/to/my-project --dry-run
+agents-monitor update /path/to/my-project
+```
+
+In Windows CMD/Cmder, from the project directory:
+
+```bat
+"%LOCALAPPDATA%\agents-monitor\bin\agents-monitor.cmd" update . --dry-run
+"%LOCALAPPDATA%\agents-monitor\bin\agents-monitor.cmd" update .
+```
+
+The command preserves `PROJECT_CONFIG.md` byte for byte, including confirmed answers, languages, deferred decisions and surrounding notes. It never changes application source, tests, the application license, runtime bindings or the Git index. It makes no model call, starts no monitor, and runs no configured project verification commands. Existing supervision is not rebound or restarted. `doctor` remains unimplemented.
+
+New initializations record expected generated-file hashes in `.agents-monitor.json`. Update compares each current file against that baseline and the newly rendered file using the saved configuration:
+
+| Local state | Migration behavior |
+| --- | --- |
+| Matches the original generated file | Update to the new generated content |
+| Already matches the new content | Leave unchanged; supports retries |
+| Customized, with no upstream change | Preserve the customization |
+| Customized, with an upstream change | Report a conflict; write nothing |
+| New generated path, absent locally | Create it and append its exact Git exclusion |
+| Previously generated file deleted locally | Report a conflict instead of recreating it silently |
+| Obsolete generated path | Retain it; never delete automatically |
+
+Retired provider adapters that still exist require reconciliation before migration, so host-discoverable old adapters are not silently mixed with the new configuration. Move or remove those files explicitly after reviewing them. Other conflicts can be reconciled against the original and target snapshots. To deliberately retain a reviewed local file, repeat `--keep` for its exact project-relative path:
+
+```sh
+agents-monitor update . --dry-run --keep AGENTS.md
+agents-monitor update . --keep AGENTS.md
+```
+
+This acknowledges that the local content should survive the upgrade; it does not merge new instructions into it. The file remains customized against the new baseline, and a future upstream change can conflict again. Unknown paths and missing files cannot be kept. Preserved adapters must still pass the static contract check. Any remaining conflict or validation error stops the migration without project writes.
+
+Before applying changes, update validates the planned result in a temporary directory. It then backs up every file it will replace, including the old project record, under `.agent-runtime/toolkit-updates/<id>/`, with a manifest identifying new paths and the source/target versions. It appends missing `.gitignore` exclusions, writes only safe planned changes, validates the resulting adapters, and updates the version record last. An interrupted write can leave some generated files updated with the old pin still present; inspect the reported backup and retry. Backups are retained and never automatically removed or restored. A successful rerun reports `up_to_date` without another backup. Dry runs create no project files, backups or version changes.
+
+Legacy projects without generated-file hashes need their original installed snapshot to reconstruct the baseline from its verified renderer and saved answers. The command searches retained installed versions automatically. If the snapshot was moved, supply it explicitly:
+
+```sh
+agents-monitor update . --from-snapshot /path/to/original/snapshot --dry-run
+agents-monitor update . --from-snapshot /path/to/original/snapshot
+```
+
+The older snapshot must have a valid `TOOLKIT.json` matching the project's content hash. Its renderer runs in an isolated temporary directory without project code or configured commands. A missing, edited or mismatched snapshot cannot be used to guess a baseline. Legacy preferences changed since original generation may produce conservative conflicts requiring review. Incomplete or invalid saved configuration must be reconciled before migration; update does not invent missing choices. Once migrated, the project records its baseline and no longer needs the older snapshot for subsequent updates. Unrecorded low-level initializations must first acquire a version record through `init`; update never guesses which toolkit generated them.
 
 ## Shared Guardian Engine
 

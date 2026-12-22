@@ -393,6 +393,201 @@ class ToolkitInstallationTests(unittest.TestCase):
             'init', str(self.project), '--non-interactive'])
         self.assertEqual(json.loads(result.stdout)['status'], 'initialized')
 
+    def prepare_update(self, legacy=False):
+        first = self.install()
+        self.initialize()
+        if legacy:
+            path = self.project / '.agents-monitor.json'
+            record = json.loads(path.read_text())
+            record.pop('generated_files')
+            path.write_text(json.dumps(record, indent=2) + '\n')
+        for name in ('templates/AGENTS.md', 'agents/README.md'):
+            with (self.source / name).open('a') as stream:
+                stream.write('\nNew toolkit guidance.\n')
+        second = self.install()
+        return first, second
+
+    def test_update_preserves_configuration_app_files_and_customizations_without_upstream_changes(self):
+        first, second = self.prepare_update()
+        configuration = (self.project / 'PROJECT_CONFIG.md').read_bytes()
+        (self.project / 'README.md').write_text('My application README\n')
+        (self.project / 'src/app.py').write_text('My application source\n')
+        result = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual((self.project / 'PROJECT_CONFIG.md').read_bytes(), configuration)
+        self.assertEqual((self.project / 'README.md').read_text(), 'My application README\n')
+        self.assertEqual((self.project / 'src/app.py').read_text(), 'My application source\n')
+        self.assertIn('New toolkit guidance.', (self.project / 'AGENTS.md').read_text())
+        self.assertEqual(json.loads((self.project / '.agents-monitor.json').read_text())['toolkit']['content_sha256'], second['content_sha256'])
+        backup = Path(result['backup'])
+        self.assertNotIn('New toolkit guidance.', (backup / 'AGENTS.md').read_text())
+        self.assertEqual(json.loads((backup / '.agents-monitor.json').read_text())['toolkit']['content_sha256'], first['content_sha256'])
+        self.assertEqual(json.loads((backup / 'manifest.json').read_text())['phase'], 'completed')
+        before = self.snapshot()
+        self.assertEqual(json.loads(self.tool('update', self.project).stdout)['status'], 'up_to_date')
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_dry_run_reports_changes_without_saving_files_backup_or_version(self):
+        self.prepare_update()
+        before = self.snapshot()
+        result = json.loads(self.tool('update', self.project, '--dry-run').stdout)
+        self.assertEqual(result['status'], 'planned')
+        self.assertIn({'path': 'AGENTS.md', 'action': 'update'}, result['files'])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_conflicts_abort_every_write_and_keep_old_pin(self):
+        self.prepare_update()
+        with (self.project / 'AGENTS.md').open('a') as stream:
+            stream.write('\nMy own instructions.\n')
+        before = self.snapshot()
+        result = json.loads(self.tool('update', self.project, expected=2).stdout)
+        self.assertEqual(result['conflicts'], ['AGENTS.md'])
+        self.assertEqual(result['status'], 'needs_reconciliation')
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_legacy_project_reconstructs_verified_older_snapshot(self):
+        self.prepare_update(legacy=True)
+        result = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual(result['baseline'], 'verified_older_snapshot')
+        self.assertIn('generated_files', json.loads((self.project / '.agents-monitor.json').read_text()))
+
+    def test_update_legacy_missing_snapshot_requires_explicit_original_location(self):
+        first, _ = self.prepare_update(legacy=True)
+        moved = self.base / 'older snapshot'
+        Path(first['snapshot']).rename(moved)
+        before = self.snapshot()
+        result = json.loads(self.tool('update', self.project, expected=2).stdout)
+        self.assertEqual(result['baseline'], 'missing_snapshot')
+        self.assertEqual(self.snapshot(), before)
+        result = json.loads(self.tool('update', self.project, '--from-snapshot', moved).stdout)
+        self.assertEqual(result['status'], 'updated')
+
+    def test_update_legacy_modified_snapshot_is_rejected_before_project_writes(self):
+        first, _ = self.prepare_update(legacy=True)
+        (Path(first['snapshot']) / 'README.md').write_text('Edited snapshot\n')
+        before = self.snapshot()
+        result = self.tool('update', self.project, expected=1)
+        self.assertIn('snapshot has changed', result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_locally_deleted_managed_files_conflict(self):
+        self.prepare_update()
+        (self.project / 'AGENTS.md').unlink()
+        before = self.snapshot()
+        result = json.loads(self.tool('update', self.project, expected=2).stdout)
+        self.assertIn('AGENTS.md', result['conflicts'])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_can_explicitly_keep_a_reviewed_conflicting_local_file(self):
+        _, second = self.prepare_update()
+        path = self.project / 'AGENTS.md'
+        content = path.read_text() + '\nMy own instructions.\n'
+        path.write_text(content)
+        result = json.loads(self.tool('update', self.project, '--keep', 'AGENTS.md').stdout)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual(result['kept'], ['AGENTS.md'])
+        self.assertEqual(path.read_text(), content)
+        self.assertEqual(json.loads((self.project / '.agents-monitor.json').read_text())['toolkit']['content_sha256'], second['content_sha256'])
+        self.assertEqual(json.loads(self.tool('update', self.project).stdout)['status'], 'up_to_date')
+
+    def test_update_does_not_accept_unknown_keep_paths(self):
+        self.prepare_update()
+        before = self.snapshot()
+        self.tool('update', self.project, '--keep', '../outside', expected=1)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_with_recorded_baseline_does_not_require_older_snapshot(self):
+        first, _ = self.prepare_update()
+        import shutil
+        shutil.rmtree(first['snapshot'])
+        self.assertEqual(json.loads(self.tool('update', self.project).stdout)['status'], 'updated')
+
+    def test_update_adds_new_generated_files_and_their_ignore_entries(self):
+        self.prepare_update()
+        path = self.source / 'scripts/initialize_project.py'
+        source = path.read_text()
+        source = source.replace('    return files\n', "    files['docs/new-toolkit-guide.md'] = 'New guide.\\n'\n    return files\n")
+        path.write_text(source)
+        self.install()
+        result = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual((self.project / 'docs/new-toolkit-guide.md').read_text(), 'New guide.\n')
+        self.assertIn('/docs/new-toolkit-guide.md', (self.project / '.gitignore').read_text())
+
+    def test_update_interrupted_write_keeps_old_pin_backup_and_can_retry(self):
+        from unittest.mock import patch
+        from scripts import project_update
+        from scripts import initialize_project
+        from scripts.toolkit_distribution import describe, replace_file
+        first, second = self.prepare_update()
+        original_record = (self.project / '.agents-monitor.json').read_bytes()
+        calls = []
+        def interrupted(path, content, previous=None):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError('Synthetic interrupted write')
+            return replace_file(path, content, previous)
+        with patch.object(project_update, 'describe', return_value=describe(second['snapshot'])), \
+                patch.object(initialize_project, 'REPOSITORY', Path(second['snapshot'])), \
+                patch.object(project_update, 'replace_file', side_effect=interrupted):
+            result = project_update.update(self.project)
+        self.assertEqual(result['status'], 'needs_reconciliation')
+        self.assertIn('Synthetic interrupted write', result['error'])
+        self.assertEqual((self.project / '.agents-monitor.json').read_bytes(), original_record)
+        self.assertEqual((Path(result['backup']) / '.agents-monitor.json').read_bytes(), original_record)
+        retry = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual(retry['status'], 'updated')
+        self.assertEqual(retry['from_toolkit']['content_sha256'], first['content_sha256'])
+
+    @requires_symlinks
+    def test_update_rejects_symlinked_destinations_before_any_write(self):
+        self.prepare_update()
+        outside = self.base / 'outside'
+        path = self.project / 'AGENTS.md'
+        path.rename(outside)
+        path.symlink_to(outside)
+        before = outside.read_bytes()
+        self.tool('update', self.project, expected=1)
+        self.assertEqual(outside.read_bytes(), before)
+        self.assertFalse((self.project / '.agent-runtime').exists())
+
+    def test_update_does_not_change_git_index_or_start_runtime(self):
+        self.prepare_update()
+        self.run_command(['git', 'init', str(self.project)])
+        self.run_command(['git', '-C', str(self.project), 'add', '.gitignore'])
+        index = (self.project / '.git/index').read_bytes()
+        result = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual((self.project / '.git/index').read_bytes(), index)
+        self.assertFalse(result['monitor_started'])
+        self.assertEqual(result['model_calls'], 0)
+        self.assertFalse((self.project / '.agent-runtime/guardian').exists())
+
+    def test_update_without_record_or_in_toolkit_is_rejected(self):
+        self.install()
+        self.tool('update', self.project, expected=1)
+        self.assertFalse(self.project.exists())
+        self.tool('update', self.source, expected=1)
+
+    def test_update_validates_preserved_custom_adapters_before_any_write(self):
+        self.prepare_update()
+        (self.project / '.codex/agents/tester.toml').write_text('Not a valid adapter\n')
+        before = self.snapshot()
+        result = json.loads(self.tool('update', self.project, expected=2).stdout)
+        self.assertIn('validation_error', result)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_update_requires_reconciliation_of_retired_provider_adapters(self):
+        self.prepare_update()
+        from scripts.initialize_project import configuration_text
+        answers, text = read_configuration(self.project)
+        answers['native_tools'] = ['claude']
+        (self.project / 'PROJECT_CONFIG.md').write_text(configuration_text(answers, text))
+        before = self.snapshot()
+        result = json.loads(self.tool('update', self.project, expected=2).stdout)
+        self.assertIn('.codex/agents/tester.toml', result['conflicts'])
+        self.assertEqual(self.snapshot(), before)
+
     def test_toolkit_source_cannot_be_initialized_as_a_consuming_project(self):
         result = self.run_command([sys.executable, str(self.source / 'scripts/agents_monitor.py'),
             'init', str(self.source), '--answers', str(self.answer_file), '--non-interactive'], expected=1)

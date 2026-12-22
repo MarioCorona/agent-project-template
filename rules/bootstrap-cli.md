@@ -9,6 +9,8 @@ This guide describes the low-level `initialize_project.py` interface. The agent 
 
 The [installed `agents-monitor init` front end](../docs/installation.md) reuses this implementation and adds a brief English wizard with numbered/custom choices, one-command preview/generation, resumable answers, and a toolkit version record. Quick setup confirms only languages, name, purpose and assistant tools, explicitly deferring later decisions. `init --advanced` reviews the remaining decisions with explanations and a Decide later option. Noninteractive use keeps the agent-led workflow below. Monitor/model execution remains a separate opt-in operation.
 
+The installed front end also records generated-file baselines for `agents-monitor update`. Reinstalling the shared toolkit leaves project pins unchanged; use the [explicit migration workflow](../docs/installation.md#update-an-initialized-project) to preserve preferences, preview conflicts and apply an upgrade. The low-level CLI alone does not establish a toolkit version record.
+
 ## 1. Inspect Context and Missing Answers
 
 From this template repository:
