@@ -12,16 +12,16 @@ The toolkit provides a user-local installer and the `agents-monitor init` comman
 On Linux/macOS or a POSIX shell, copy this single command into the destination machine:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","main","--","git@github.com:MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","main","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 For Windows PowerShell, use the Python launcher:
 
 ```powershell
-py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','main','--','git@github.com:MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','main','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
 ```
 
-Prerequisites are Python 3.11+, Git, and network/SSH access to this private repository using the destination machine's existing Git configuration. The bootstrap does not publish the repository, copy credentials, change SSH verification settings, or install system prerequisites.
+Prerequisites are Python 3.11+, Git, and HTTPS access to `https://github.com/MarioCorona/agent-project-template.git`. The default download uses the public domain and does not require Meshnet or SSH configuration. If the repository requires authentication, the destination machine still needs authorized Git credentials; a public server domain does not itself grant anonymous repository access. The bootstrap does not publish the repository, copy credentials, change transport verification settings, or install system prerequisites.
 
 The command creates a temporary directory, shallow-clones `main`, runs the existing user-local installer with the same Python interpreter, and cleans up the download. Both clone and install have individual 120-second subprocess deadlines and no automatic retry. A failed download prevents installation; an installer failure retains existing user commands and earlier installed snapshots. The standalone command works without a pre-existing checkout and leaves its independent installed snapshot after the temporary clone is removed.
 

@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.toolkit_distribution import ROOT, bootstrap_command, collect
+from scripts.toolkit_distribution import DEFAULT_REPOSITORY, ROOT, bootstrap_command, collect
 import fakes  # Establish hermetic Git configuration for these subprocess fixtures.
 
 
@@ -85,6 +85,16 @@ class RemoteInstallationTests(unittest.TestCase):
         self.assertFalse(self.prefix.exists())
         self.assertFalse(self.bin.exists())
         self.assertEqual(list(self.downloads.iterdir()), [])
+
+    def test_default_download_and_documented_commands_use_the_public_https_domain(self):
+        url = 'https://github.com/MarioCorona/agent-project-template.git'
+        self.assertEqual(DEFAULT_REPOSITORY, url)
+        for shell in ('posix', 'powershell'):
+            command = bootstrap_command(shell=shell)
+            self.assertIn(url, command)
+            self.assertNotIn('.nord', command)
+            self.assertIn(command, (ROOT / 'docs/installation.md').read_text())
+        self.assertIn(bootstrap_command(), (ROOT / 'README.md').read_text())
 
     def test_branch_or_tag_is_honored_and_revision_is_recorded(self):
         self.git('tag', 'stable')

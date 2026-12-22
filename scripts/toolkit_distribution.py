@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAYLOAD = ('agents', 'templates', 'rules', 'scripts', 'src', 'docs', 'examples')
 SNAPSHOT = 'TOOLKIT.json'
 INSTALLATION = 'installation.json'
-DEFAULT_REPOSITORY = 'git@github.com:MarioCorona/agent-project-template.git'
+DEFAULT_REPOSITORY = 'https://github.com/MarioCorona/agent-project-template.git'
 
 
 def bootstrap_command(repository=DEFAULT_REPOSITORY, ref='main', prefix=None, bin_dir=None,
