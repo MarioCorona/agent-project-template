@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
 ## Autonomy
 
 - Commit and push changes when appropriate; the user has authorized both actions.
+- Do not add AI tools, models or providers as commit coauthors, including Claude, Anthropic, OpenAI or ChatGPT. Preserve legitimate human coauthor attribution. Technical references to these tools in commit subjects and bodies remain appropriate when describing the change.
 - Continue authorized work autonomously. Ask the user only for decisions that require their input and cannot reasonably be resolved from the available context.
 
 ## Language
