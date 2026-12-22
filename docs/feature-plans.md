@@ -136,7 +136,7 @@ agents-monitor start codex --target .
 # Or: agents-monitor start claude --target .
 ```
 
-Startup reconciles recovery first, reads the plan, reports its observed phase and ready task IDs, and continues the next authorized planning, implementation, verification or acceptance step. It does not infer consent from records or automatically execute stored commands. Supervision remains a separate project/session choice.
+Startup reconciles recovery first, reads the plan, reports its observed phase and the first five ready task IDs, and continues the next authorized planning, implementation, verification or acceptance step. The preview stays bounded for Windows command shims; `feature --status` retains the complete ready list. It does not infer consent from records or automatically execute stored commands. Supervision remains a separate project/session choice.
 
 Legacy intake records remain schema 1 until a plan is added. Plan tracking uses feature-envelope schema 2 with an `implementation` object containing `revision`, `basis_sha256`, `plan`, `approvals`, `tasks`, `verification` and `events`. This is a feature-document upgrade, not a project-pin migration. Older toolkits/starters cannot read that schema. Use the current shared starter or explicitly migrate portable starters with `agents-monitor update .`; `feature_plan_context.py` is included in newly generated starters. Existing project preferences/pins remain unchanged.
 

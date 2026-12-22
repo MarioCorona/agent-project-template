@@ -90,9 +90,11 @@ def startup_prompt(root):
             except ImportError:
                 from feature_plan_context import assess
             progress = assess(root, feature)
+            ready = progress.get('ready_tasks') or []
             feature_prompt += (
                 ' This handoff includes a tracked implementation plan. Observed phase: ' + progress['phase'] + '. '
-                + progress['next_action'] + ' Ready task IDs: ' + ', '.join(progress.get('ready_tasks') or []) + '. '
+                + progress['next_action'] + ' Ready task IDs (first five): ' + ', '.join(ready[:5]) + '. '
+                'Read feature --status for the complete ready-task list. '
                 'Read feature --status and the full plan before selecting a task. Review attestations are records, '
                 'not independently authenticated user identities or a substitute for governing design evidence. '
                 'Continue authorized implementation only after resolving the recorded gates and recovery. '

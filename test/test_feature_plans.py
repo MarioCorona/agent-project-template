@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts import feature_plans, project_features
+from scripts import project_start
 from scripts.feature_context import active_feature
 from scripts.feature_plan_context import GATES, assess
 from scripts.initialize_project import configuration_text
@@ -356,6 +357,18 @@ class FeaturePlanTests(unittest.TestCase):
         invoke(['--state','done'],1)
         invoke(['--status','--refresh'],1)
         self.assertEqual(self.snapshot(), before)
+
+    def test_large_ready_graph_keeps_native_start_prompt_bounded(self):
+        ready = ['t' + str(i).zfill(3) + '-' + 'a' * 59 for i in range(100)]
+        feature = dict(path='docs/features/feature-001.md', implementation={})
+        progress = dict(phase='ready', next_action='Start the next authorized task.', ready_tasks=ready)
+        with patch.object(project_start, 'active_feature', return_value=feature), \
+                patch('scripts.feature_plan_context.assess', return_value=progress):
+            prompt = project_start.startup_prompt(self.project)
+        self.assertLess(len(prompt), 4000)
+        self.assertIn(ready[0], prompt)
+        self.assertNotIn(ready[-1], prompt)
+        self.assertIn('complete ready-task list', prompt)
 
 
 if __name__ == '__main__':
