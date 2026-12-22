@@ -41,7 +41,7 @@ class RemoteInstallationTests(unittest.TestCase):
 
     def git(self, *args, cwd=None):
         result = subprocess.run(['git', *args], cwd=cwd or self.source,
-                                capture_output=True, text=True, timeout=10)
+                                capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 

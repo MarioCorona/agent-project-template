@@ -153,11 +153,12 @@ for raw in sys.stdin:
         note('turn/completed', turn={'id':turn, 'status':'completed'})
 '''
 
-COMPACTION_HOST = '''import hashlib, json, time
+COMPACTION_HOST = '''import hashlib, json, os, time
 from pathlib import Path
 ROOT = Path(__ROOT__)
 MODE = __MODE__
 seen = set()
+(ROOT / 'context-host-ready.json').write_text(json.dumps({'pid':os.getpid()}))
 while True:
     for path in ROOT.glob('.agent-runtime/guardian/executions/*/compaction-host/request.json'):
         request = json.loads(path.read_text())
@@ -443,7 +444,16 @@ class CodexHostTests(unittest.TestCase):
             process.terminate()
             process.communicate(timeout=3)
         self.addCleanup(close)
-        return process
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and process.poll() is None:
+            try:
+                ready = json.loads((self.root / 'context-host-ready.json').read_text())
+                if ready.get('pid') == process.pid:
+                    return process
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.01)
+        self.fail('Simulated compaction host did not become ready')
 
     def launch_cycle(self, mode='success', native='success', context_source='external'):
         self.compaction_host(mode)
@@ -670,8 +680,8 @@ class CodexHostTests(unittest.TestCase):
         result = self.launch_cycle('exhausted')
         self.assertEqual(result['state'], 'INTERRUPTED', result)
         methods = [m.get('method') for m in self.requests()]
-        self.assertEqual(methods.count('thread/compact/start'), 2)
-        self.assertEqual(methods.count('turn/start'), 3)
+        self.assertEqual(methods.count('thread/compact/start'), 2, result)
+        self.assertEqual(methods.count('turn/start'), 3, result)
         state = self.compactor.inspect('app-server:' + self.run_id)
         self.assertEqual(state['attempts'], 2)
         self.assertTrue(state['blocked'])

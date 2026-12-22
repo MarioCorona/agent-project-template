@@ -214,12 +214,32 @@ def install_console_interrupt():
         signal.signal(signal.SIGBREAK, raise_interrupt)
 
 
+def replace_owned_file(source, target, timeout=0.5, stop=None):
+    """Publish owned protocol state despite brief Windows sharing collisions.
+
+    This is deliberately separate from user-file replacement: these paths have
+    one trusted writer and may be overwritten. Permanent errors and expired
+    deadlines still propagate; cancellation never becomes an unbounded retry.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        if stop is not None and stop():
+            raise ValueError('Owned file publication interrupted')
+        try:
+            Path(source).replace(target)
+            return
+        except PermissionError as error:
+            if not WINDOWS or getattr(error, 'winerror', None) not in {5, 32, 33} or time.monotonic() >= deadline:
+                raise
+            time.sleep(min(0.01, max(0, deadline - time.monotonic())))
+
+
 def request_stop(directory, reason, launcher=False):
     """Write the cooperative stop request a host bridge polls (replaces SIGUSR1)."""
     path = Path(directory) / (LAUNCH_STOP_REQUEST if launcher else STOP_REQUEST)
     temporary = path.with_suffix('.tmp')
     temporary.write_text(str(reason)[:256], encoding='utf-8')
-    os.replace(temporary, path)
+    replace_owned_file(temporary, path)
     return path
 
 

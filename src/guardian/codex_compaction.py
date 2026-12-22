@@ -14,6 +14,7 @@ import uuid
 from .compaction import Compaction
 from .controller import encoded, require
 from .monitor import Monitor
+from . import compat
 
 
 class CompactionCycle:
@@ -45,7 +46,7 @@ class CompactionCycle:
         temporary.write_text(encoded(request), encoding='utf-8')
         target = self.directory / 'request.json'
         require(not target.is_symlink(), 'Compaction request cannot use symlinks')
-        temporary.replace(target)
+        compat.replace_owned_file(temporary, target, timeout=min(0.5, self.timeout), stop=self.stop)
         response = self.directory / (request['request_id'] + '.json')
         self.client.compaction_control['action'] = 'WAIT_FOR_' + phase.upper()
         self.publish()

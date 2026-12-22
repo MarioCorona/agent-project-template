@@ -16,11 +16,17 @@ SPDX-License-Identifier: MIT
 
 The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
 
-Stable commands select `release/v1.0.2`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+Stable commands select `release/v1.0.3`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
 
 Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
 
 Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare the filtered export and run `--prepared PATH --validate` before `--publish`. Validation checks every exact exported branch tip. Missing, failed or stale validation blocks publication. See [publication](repository-mirroring.md).
+
+## 1.0.3
+
++- Bound retries for transient Windows sharing violations when publishing owned compaction requests, stop requests and watcher heartbeats; user-file recovery remains separate.
++- Wait for the simulated compaction host's readiness before starting its client, include terminal diagnostics in cycle assertions and give local Git fixture setup a 60-second deadline.
++- Exercise contention recovery, expiry, cancellation and permanent errors without model calls. Runtime/model budgets are unchanged.
 
 ## 1.0.2
 

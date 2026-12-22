@@ -75,3 +75,7 @@ python3 scripts/validate_adapters.py
 ```
 
 The simulated lifecycle crosses the public CLI, launcher, bridge, App Server protocol and separate trusted-host process. It checks same-thread continuation, durable findings, handoff/evidence hashes, final artifacts, unchanged launch/acceptance counters, exhaustion, host response bounds and identity/replay checks, semantic failure, native rejection, parent cancellation, and checkpoint fallback. No live model calls occur. A separate [authenticated trial](codex-native-context-live-validation.md) verified receiving the versioned native active-context report. Independent full-context metering, continuous monitor-hook integration and a bounded authenticated compaction/continuation trial remain separate validation work.
+
+## Windows Publication Contention
+
+Owned protocol files tolerate transient Windows sharing violations with retries bounded to at most 0.5 seconds and the exchange timeout. Cancellation is checked between attempts. Expired contention and permanent errors still preserve a checkpoint. Windows readers can restrict rename through their sharing flags; see [Microsoft CreateFile sharing modes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew). User-file updates retain their separate no-clobber recovery protocol. Simulated hosts acknowledge readiness before the test client starts, and tests inject transient and persistent contention.

@@ -25,6 +25,8 @@ Start requires `supervision_startup=enabled`. After an explicitly accepted sessi
 
 The installed process owns a kernel lock in `.agent-runtime/supervision/owner.lock`, an opaque token, PID, boot identity, monotonic heartbeat, `service.json` and `service.log`. Keep its installed snapshot and interpreter available. Concurrent starts cannot create two managed owners. Stop requests target the token and wait for acknowledgement; they never kill a potentially reused PID. Crashes release the kernel lock. Stale heartbeats are reported as stale; inspect the log before restarting.
 
+Heartbeat publication tolerates brief Windows sharing collisions with a bounded retry; persistent failures remain visible in status or logs.
+
 The worker refreshes quota, evaluates gates and invokes the existing safe checkpoint integration. External quota providers still need fresh host observations; missing telemetry keeps admission closed under the saved policy. This process neither launches a guardian model nor adopts interactive clients. Legacy `guardian watch-monitor` remains available in the foreground. Managed commands do not adopt independent watchers: reconcile those before choosing one management method per project.
 
 ## Recover File Replacements

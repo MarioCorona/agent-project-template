@@ -124,7 +124,7 @@ def write_service(folder, record):
         json.dump(record, stream)
         stream.flush()
         os.fsync(stream.fileno())
-    temporary.replace(folder / 'service.json')
+    compat.replace_owned_file(temporary, folder / 'service.json')
 
 
 def supervise(root, action, session_consent=False):
