@@ -158,17 +158,33 @@ from pathlib import Path
 ROOT = Path(__ROOT__)
 MODE = __MODE__
 seen = set()
+injected_read_contention = False
+def read_bytes(path):
+    global injected_read_contention
+    deadline = time.monotonic() + 1
+    while True:
+        try:
+            if MODE == 'read-contention' and path.name == 'request.json' and not injected_read_contention:
+                injected_read_contention = True
+                raise PermissionError('Synthetic transient Windows read contention')
+            return path.read_bytes()
+        except (PermissionError, FileNotFoundError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+def read_json(path):
+    return json.loads(read_bytes(path))
 (ROOT / 'context-host-ready.json').write_text(json.dumps({'pid':os.getpid()}))
 while True:
     for path in ROOT.glob('.agent-runtime/guardian/executions/*/compaction-host/request.json'):
-        request = json.loads(path.read_text())
+        request = read_json(path)
         key = request['request_id']
         if key in seen:
             continue
         seen.add(key)
         # A trusted integration reads the preserved state and supplies actual
         # measurements. These synthetic observations never use token accounting.
-        handoff = json.loads((ROOT / request['handoff']).read_text())
+        handoff = read_json(ROOT / request['handoff'])
         assert handoff['run_id'] == request['run_id']
         after = request['phase'] == 'revalidate'
         if not after and request['turn_id'] == 'turn-work':
@@ -191,7 +207,7 @@ while True:
         if after:
             pending = request['pending']
             for ref in [pending['handoff_ref']] + pending['evidence_refs']:
-                assert hashlib.sha256((ROOT / ref['path']).read_bytes()).hexdigest() == ref['sha256']
+                assert hashlib.sha256(read_bytes(ROOT / ref['path'])).hexdigest() == ref['sha256']
             if MODE == 'tampered':
                 (ROOT / request['handoff']).write_text(json.dumps(dict(handoff, next_action='Changed after compaction.')))
             if MODE == 'tampered-evidence':
@@ -456,11 +472,14 @@ class CodexHostTests(unittest.TestCase):
         self.fail('Simulated compaction host did not become ready')
 
     def launch_cycle(self, mode='success', native='success', context_source='external'):
-        self.compaction_host(mode)
-        return Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake(native),
+        host = self.compaction_host(mode)
+        result = Launcher(self.controller, ROOT).execute(self.run_id, 'Synthetic task', self.fake(native),
             evidence_paths=['docs/report.md'], context_window_tokens=200000,
             compaction_handoff='docs/handoff.json', transport='app-server', compaction_host=True,
             context_source=context_source)
+        if host.poll() is not None:
+            result['simulated_host_failure'] = host.communicate(timeout=3)[1].decode('utf-8', errors='replace')
+        return result
 
     def test_versioned_native_reporting_uses_active_context_instead_of_cumulative_usage(self):
         client = self.started(native_context=True)
@@ -687,6 +706,12 @@ class CodexHostTests(unittest.TestCase):
         self.assertTrue(state['blocked'])
         self.assertEqual(self.controller.inspect()['work_items'][0]['launches'], 1)
         self.assertEqual(result['final_evidence'], [])
+
+    def test_automatic_cycle_survives_transient_simulated_host_read_contention(self):
+        result = self.launch_cycle('read-contention')
+        self.assertEqual(result['state'], 'COMPLETED', result)
+        self.assertEqual(result['host']['compaction_control']['attempts'], 1, result)
+        self.assertEqual([m.get('method') for m in self.requests()].count('turn/start'), 2)
 
     def test_automatic_cycle_wait_keeps_parent_deadline_and_cooperative_stop(self):
         self.controller.policy = replace(self.policy, run_seconds=1)
