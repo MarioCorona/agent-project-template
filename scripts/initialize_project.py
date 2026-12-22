@@ -45,12 +45,13 @@ QUESTIONS = {
     'runtime_settings': 'What model and effort should each selected provider use for each role?',
     'delegation_scope': 'What delegation is authorized?',
     'cost_policy': 'What cost limits and runtime escalation authority apply?',
+    'supervision_startup': 'After session initialization, would you like to start the monitor and guardian workflow?',
     'guardian_routing': 'Which runtime profile catalog, task routes, and escalation limits are authorized for the optional guardian?',
     'guardian_monitor': 'Which shared quota/context thresholds and checkpoint reserves are authorized for the optional monitor?',
     'guardian_compaction': 'Which per-role occupied-context thresholds and bounded compaction handoff policy are authorized?',
 }
 LIST_FIELDS = {'verification_checks', 'native_tools'}
-CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy', 'guardian_routing', 'guardian_monitor', 'guardian_compaction'}
+CONDITIONAL = {'hld_criteria', 'lld_criteria', 'runtime_profile', 'runtime_settings', 'delegation_scope', 'cost_policy', 'supervision_startup', 'guardian_routing', 'guardian_monitor', 'guardian_compaction'}
 PENDING = {'pending', 'not configured', 'pending initialization'}
 BASIC_FIELDS = (*languages.KEYS, 'name', 'purpose', 'native_tools')
 DEFERABLE = set(QUESTIONS) - set(BASIC_FIELDS)
@@ -175,6 +176,8 @@ def validate_answers(answers):
             fail(f'{key} must be user or agents')
         if key == 'runtime_profile' and value not in {None, 'inherit', 'explicit', 'manual'}:
             fail('runtime_profile must be inherit, explicit, or manual')
+        if key == 'supervision_startup' and value not in {None, 'ask', 'enabled', 'disabled', 'later'}:
+            fail('supervision_startup must be ask, enabled, disabled, later, or null')
 
 
 def missing_answers(answers, include_deferred=False):
@@ -270,6 +273,7 @@ def render_files(answers):
         files['docs/agents/' + source.name] = source.read_text(encoding='utf-8')
     files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text(encoding='utf-8')
     files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text(encoding='utf-8')
+    files['docs/supervision-startup.md'] = (REPOSITORY / 'docs/supervision-startup.md').read_text(encoding='utf-8')
     files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
     files['docs/licenses/agents-monitor/LICENSE'] = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8')
     readme = files['README.md'].replace('<Project Name>', answers['name'])

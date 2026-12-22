@@ -277,6 +277,14 @@ class InitializationTests(unittest.TestCase):
         self.configure_invalid({'deferred_decisions': ['commit_policy', 'commit_policy'], 'commit_policy': None})
         self.assertEqual(self.snapshot(), before)
 
+    def test_supervision_consent_is_optional_and_rejects_ambiguous_values(self):
+        self.configure()
+        before = self.snapshot()
+        self.assertEqual(self.cli('inspect')['questions'], [])
+        for invalid in (True, 'yes', ['enabled'], {'enabled': True}):
+            self.configure_invalid({'supervision_startup': invalid})
+        self.assertEqual(self.snapshot(), before)
+
     def configure_invalid(self, patch):
         return self.cli('configure', patch, expected=1)
 

@@ -21,6 +21,7 @@ SPDX-License-Identifier: MIT
 
 - For selected tools, the generated `start-codex.cmd` / `start-claude.cmd` shortcuts and `agents-monitor start codex` / `agents-monitor start claude` open an interactive client with an automatic continuation prompt. They do not change client approval settings or grant additional authority.
 - At startup, read this file and `PROJECT_CONFIG.md`, reconcile any recovery checkpoint and current work, then identify and continue the next authorized pending step. Ask one necessary question when an unresolved decision blocks progress; do not repeat confirmed questions or infer approval from document existence.
+- After session context initialization and recovery, before the next project task, follow `docs/supervision-startup.md`. If `supervision_startup` is absent, null or `later`, ask in the saved chat language whether to start the monitor and guardian workflow: Yes (enable for this project), No (disable for this project), or Later (ask next session). Wait for the answer and preserve all other configuration. `ask` requests a fresh choice each session without changing that policy implicitly. Do not repeat the offer in the same session. A saved `enabled` choice reuses consent but still requires preflight; `disabled` skips the offer until the user changes it. Consent grants no extra Git, model, delegation or runtime authority, and configuration alone is not proof of running supervision.
 
 ## Language
 

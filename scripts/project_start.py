@@ -20,8 +20,8 @@ PROMPT = (
     'Continue that next step within existing authority. Ask one necessary question when a pending '
     'decision blocks it; preserve confirmed answers and do not repeat them. '
     'Deferred or missing decisions grant no approval, Git, delegation, cost or runtime authority. '
-    'File existence does not prove approval or passing checks. Do not invent completed work or '
-    'start monitoring. Keep this an interactive session under the client approval settings.'
+    'File existence does not prove approval or passing checks. Do not invent completed work. '
+    'Keep this an interactive session under the client approval settings.'
 )
 
 
@@ -38,14 +38,7 @@ def unique(pairs):
     return result
 
 
-def project_root(target, provider):
-    target = target.expanduser().absolute()
-    require(not any(path.is_symlink() for path in (target, *target.parents)), 'Project path cannot use symlinks')
-    root = target.resolve()
-    require(root.is_dir(), 'Project directory does not exist')
-    for name in ('AGENTS.md', 'PROJECT_CONFIG.md', '.agents-monitor.json'):
-        path = root / name
-        require(path.is_file() and not path.is_symlink(), 'Missing or unsafe project file: ' + name)
+def read_answers(root):
     text = (root / 'PROJECT_CONFIG.md').read_text(encoding='utf-8')
     start, end = '<!-- agent-project-config:start -->', '<!-- agent-project-config:end -->'
     require(text.count(start) == text.count(end) == 1, 'Expected one managed project configuration block')
@@ -54,7 +47,18 @@ def project_root(target, provider):
     record = json.loads(block[len('```json\n'):-len('\n```')], object_pairs_hook=unique)
     require(isinstance(record, dict) and type(record.get('schema_version')) is int and
             record['schema_version'] == 1 and isinstance(record.get('answers'), dict), 'Unsupported project configuration')
-    answers = record['answers']
+    return record['answers']
+
+
+def project_root(target, provider):
+    target = target.expanduser().absolute()
+    require(not any(path.is_symlink() for path in (target, *target.parents)), 'Project path cannot use symlinks')
+    root = target.resolve()
+    require(root.is_dir(), 'Project directory does not exist')
+    for name in ('AGENTS.md', 'PROJECT_CONFIG.md', '.agents-monitor.json'):
+        path = root / name
+        require(path.is_file() and not path.is_symlink(), 'Missing or unsafe project file: ' + name)
+    answers = read_answers(root)
     tools = answers.get('native_tools')
     require(isinstance(tools, list) and provider in tools, 'This provider is not selected in PROJECT_CONFIG.md')
     for key in ('chat_language', 'documentation_language'):
@@ -63,6 +67,48 @@ def project_root(target, provider):
         path = root / 'CLAUDE.md'
         require(path.is_file() and not path.is_symlink(), 'Restore or reconcile CLAUDE.md before starting Claude')
     return root
+
+
+def startup_prompt(root):
+    preference = read_answers(root).get('supervision_startup')
+    require(preference is None or isinstance(preference, str) and preference in {'ask', 'enabled', 'disabled', 'later'},
+            'Invalid supervision_startup preference')
+    instructions = (
+        ' After initializing your session context and resolving recovery, but before the next project task, '
+        'read docs/supervision-startup.md if present. '
+    )
+    if preference == 'ask':
+        instructions += (
+            'Ask in the saved chat language: Would you like to start the monitor and guardian workflow? '
+            'Offer Yes (this session), No (this session), and Later. Wait for an explicit answer. '
+            'Retain answers.supervision_startup=ask; do not persist a session answer as project consent '
+            'unless the user explicitly requests that change. Do not repeat the offer in the same session. '
+        )
+    elif preference in {None, 'later'}:
+        instructions += (
+            'Ask in the saved chat language: Would you like to start the monitor and guardian workflow? '
+            'Offer Yes (enable for this project), No (keep disabled for this project), and Later '
+            '(ask at the next session). Wait for an explicit answer. Record enabled, disabled or later '
+            'as answers.supervision_startup in PROJECT_CONFIG.md, preserving all other preferences and notes. '
+            'Do not repeat this offer in the same session. '
+        )
+    elif preference == 'enabled':
+        instructions += 'The project already opted in; do not ask for the same decision again. Check prerequisites before starting supervision. '
+    else:
+        instructions += 'The project opted out. Do not launch supervision or repeat the offer unless the user changes this preference. '
+    instructions += (
+        'Only after explicit consent, check the execution policy, controller ledger, monitor binding, '
+        'current quota/context sources, and already running watchers. Ask for missing settings without '
+        'inventing account paths, thresholds, Git authority, delegation or paid model allowances. '
+        'Use the documented guardian init/configure-monitor/inspect-monitor/watch-monitor workflow when ready, '
+        'keeping the foreground watcher in a separate host-managed terminal or supported execution session. '
+        'Never claim a running watcher from a preference or configured binding alone. The guardian is a '
+        'controller/launcher workflow, not a separate model daemon; only registered launches are enforced. '
+        'The current interactive client is not automatically adopted by the guardian. '
+        'If prerequisites or a supported persistent terminal are unavailable, report setup pending rather '
+        'than claiming either component is running. After a no/later answer, continue the next otherwise authorized project step.'
+    )
+    return PROMPT + instructions
 
 
 def executable(provider, root):
@@ -86,7 +132,7 @@ def executable(provider, root):
 def start(provider, target, dry_run=False):
     require(provider in {'codex', 'claude'}, 'Choose codex or claude')
     root = project_root(target, provider)
-    command = [str(executable(provider, root)), PROMPT]
+    command = [str(executable(provider, root)), startup_prompt(root)]
     if dry_run:
         print(json.dumps(dict(status='planned', provider=provider, cwd=str(root), command=command,
                               monitor_started=False, model_calls=0), indent=2))

@@ -209,7 +209,20 @@ agents-monitor start codex --dry-run
 
 Alternatively use `python3 scripts/start_agent.py codex` (or `py -3 scripts/start_agent.py claude` on Windows). Install the selected provider CLI separately and make it available on PATH. The launcher excludes project-local commands from provider lookup to avoid recursively invoking wrappers. It runs in the project directory, keeps the session attached to the terminal, and returns the native client's exit code.
 
-The client receives an initial instruction to read `AGENTS.md`, `PROJECT_CONFIG.md` and the Claude bridge where applicable; respect both language preferences; reconcile any recovery checkpoint with current work; and continue the next authorized step. It asks one necessary question if a pending decision blocks progress. The launch does not authorize delegation, Git publication, model changes, automatic approvals or monitoring. Specialist adapters continue to require their confirmed runtime settings. The client itself determines the next step from project evidence; the launcher does not claim that a file's existence establishes approval or completed verification.
+The client receives an initial instruction to read `AGENTS.md`, `PROJECT_CONFIG.md` and the Claude bridge where applicable; respect both language preferences; reconcile any recovery checkpoint with current work; and continue the next authorized step. It asks one necessary question if a pending decision blocks progress. After session context initialization and before the next task, it offers to start the monitor and guardian workflow according to the supervision preference below. The launch itself does not authorize delegation, Git publication, model changes, automatic approvals or monitoring. Specialist adapters continue to require their confirmed runtime settings. The client itself determines the next step from project evidence; the launcher does not claim that a file's existence establishes approval or completed verification.
+
+### Supervision Offer in the Chat
+
+The LLM asks the supervision question in the saved chat language after loading project context, rather than adding another required installer/wizard question. It offers Yes (enable for this project), No (keep disabled), and Later (ask next session). It waits for an explicit answer and records `answers.supervision_startup` in `PROJECT_CONFIG.md` while preserving other choices and notes.
+
+| Saved value | Next session behavior |
+| --- | --- |
+| Missing, null or `later` | Ask once after context initialization |
+| `ask` | Ask once per new session; a session answer does not implicitly change this policy |
+| `enabled` | Reuse consent and check prerequisites before launching supported supervision |
+| `disabled` | Continue without the offer or launch until the user changes the choice |
+
+The generated [supervision startup guide](supervision-startup.md) explains preflight, explicit account/policy configuration, existing watcher checks, foreground execution and honest status reporting. Consent does not grant Git, model, delegation or additional runtime authority. Missing settings remain pending, and an unsupported persistent execution host requires a separate terminal rather than an invented background service. The guardian is a controller/launcher workflow, not a second autonomous model daemon; the already open native client is not automatically adopted. Only registered launches receive guardian enforcement. No/later permits the next otherwise authorized task to continue. This behavior is delivered through instructions to the LLM; the Python starter itself never launches monitoring.
 
 Both clients document an initial prompt argument for interactive sessions: [Codex CLI reference](https://developers.openai.com/codex/cli/reference/) and [Claude CLI reference](https://code.claude.com/docs/en/cli-reference). These entry points use that supported mechanism. Opening the bare provider command or an IDE window does not execute the toolkit launcher; use the project shortcut or `agents-monitor start` to submit the automatic first turn. No global aliases, shell profiles or hook settings are changed. Claude's documented [SessionStart initialUserMessage](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) applies to other specified surfaces and is not used to promise an automatic first turn in the interactive terminal.
 

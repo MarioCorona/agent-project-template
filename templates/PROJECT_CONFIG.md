@@ -38,6 +38,7 @@ Quick setup confirms languages, name, purpose and assistant tools. List intentio
     "runtime_settings": null,
     "delegation_scope": null,
     "cost_policy": null,
+    "supervision_startup": null,
     "guardian_routing": null,
     "guardian_monitor": null,
     "guardian_compaction": null

@@ -666,6 +666,63 @@ class ToolkitInstallationTests(unittest.TestCase):
                 result = self.run_command([self.project / 'start-codex.cmd'])
                 self.assertEqual(Path(json.loads(result.stdout)['cwd']), self.project)
 
+    def test_start_offers_supervision_after_context_initialization_without_starting_services(self):
+        self.install()
+        self.initialize()
+        self.fake_provider('codex')
+        before = self.snapshot()
+        for provider in ('codex', 'claude'):
+            self.fake_provider(provider)
+            result = json.loads(self.tool('start', provider, '--target', self.project).stdout)
+            prompt = result['argv'][0]
+            self.assertIn('After initializing your session context', prompt)
+            self.assertIn('Would you like to start the monitor and guardian workflow?', prompt)
+            self.assertIn('Wait for an explicit answer', prompt)
+            self.assertIn('Later', prompt)
+            self.assertIn('not automatically adopted', prompt)
+            self.assertIn('report setup pending', prompt)
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse((self.project / '.agent-runtime').exists())
+        self.assertTrue((self.project / 'docs/supervision-startup.md').is_file())
+        self.assertIn('/docs/supervision-startup.md', (self.project / '.gitignore').read_text())
+
+    def test_saved_supervision_preferences_control_offer_without_launch_side_effects(self):
+        self.install()
+        self.initialize()
+        self.fake_provider('codex')
+        for choice in ('enabled', 'disabled', 'later', 'ask'):
+            with self.subTest(choice=choice):
+                self.answer_file.write_text(json.dumps({'supervision_startup': choice}))
+                self.initialize()
+                saved, _ = read_configuration(self.project)
+                self.assertEqual(saved['supervision_startup'], choice)
+                self.assertEqual(saved['chat_language'], self.answers['chat_language'])
+                result = json.loads(self.tool('start', 'codex', '--target', self.project).stdout)
+                prompt = result['argv'][0]
+                self.assertEqual('Would you like to start the monitor and guardian workflow?' in prompt,
+                                 choice in {'later', 'ask'})
+                if choice == 'enabled':
+                    self.assertIn('Check prerequisites', prompt)
+                elif choice == 'disabled':
+                    self.assertIn('Do not launch supervision', prompt)
+                elif choice == 'ask':
+                    self.assertIn('Yes (this session)', prompt)
+                    self.assertIn('Retain answers.supervision_startup=ask', prompt)
+                self.assertFalse((self.project / '.agent-runtime').exists())
+
+    def test_project_update_preserves_supervision_choice_and_other_configuration_bytes(self):
+        self.answers['supervision_startup'] = 'disabled'
+        self.answer_file.write_text(json.dumps(self.answers))
+        self.prepare_update()
+        configuration = (self.project / 'PROJECT_CONFIG.md').read_bytes()
+        result = json.loads(self.tool('update', self.project).stdout)
+        self.assertEqual(result['status'], 'updated')
+        self.assertEqual((self.project / 'PROJECT_CONFIG.md').read_bytes(), configuration)
+        self.fake_provider('codex')
+        started = json.loads(self.tool('start', 'codex', '--target', self.project).stdout)
+        self.assertIn('The project opted out', started['argv'][0])
+        self.assertFalse((self.project / '.agent-runtime/guardian').exists())
+
     def test_update_requires_reconciliation_of_retired_provider_adapters(self):
         self.prepare_update()
         from scripts.initialize_project import configuration_text

@@ -90,6 +90,8 @@ After installing a newer toolkit, preview project migration with `agents-monitor
 
 To open an interactive client and automatically continue the next authorized project step, run `agents-monitor start codex` or `agents-monitor start claude`. Windows projects also receive `start-codex.cmd` and `start-claude.cmd` for their selected providers. The startup prompt reads project instructions, saved preferences and recovery state; unresolved permissions stay pending. See [automatic session startup](docs/installation.md#start-the-next-project-step-automatically) for prerequisites and preview commands.
 
+After loading project context, the LLM offers to start the monitor and guardian workflow: enable for this project, keep disabled, or ask next session. It saves `supervision_startup`, checks missing prerequisites after consent, and reports actual supervision coverage. See the [supervision offer](docs/supervision-startup.md); initialization and the Python starter themselves launch no watcher or guardian model.
+
 ## Operating a Consuming Project
 
 The [coordinator workflow guide](docs/coordinator-workflow.md) describes how a Claude Code session opened inside an initialized project runs the design-first cycle: briefs and assignments, `plan-runtime`/`launch`/`confirm-progress`/`accept-completion`, evidence and write scopes, failure modes, budgets, and a worked example.

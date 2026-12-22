@@ -9,6 +9,8 @@ The monitor adds account-wide admission control, a separate conversation-context
 
 Monitoring is opt-in per consuming project. This template repository does not install a user service or silently bind the current chat. A configured foreground watcher must remain running for automatic provider refreshes. The launcher independently reads shared gates and enforces interruption; it does not wait on a network quota query in its supervision loop.
 
+The [session startup flow](supervision-startup.md) now asks for supervision consent in the chat after the LLM loads project context. `supervision_startup` records `enabled`, `disabled`, `later`, or an explicit per-session `ask` policy; missing/null choices also prompt once per new session. It does not replace the configuration below or adopt an existing interactive client. A saved opt-in is not proof of an active watcher or registered-run coverage.
+
 ## Configure a Consuming Project
 
 Initialize its existing controller ledger first, using an explicit execution policy. Exclude `.agent-runtime/` from version control. Keep host-private state and provider credentials out of tracked recovery documents.
