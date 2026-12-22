@@ -12,9 +12,9 @@ SPDX-License-Identifier: MIT
 
 ## Language
 
-- Communicate with the user in English by default. Honor explicit user language preferences.
-- Use English as the default documentation language. Ask separately for chat and documentation languages during installation and consuming-project initialization, and preserve saved choices.
-- Consuming projects follow their saved `chat_language` and `documentation_language` independently. Toolkit source documentation remains English unless the user explicitly requests otherwise.
+- For this repository, communicate with the user in Spanish. Keep code, comments, documentation, and other project artifacts in English.
+- The reusable toolkit defaults to English. Ask separately for chat and documentation languages during installation and consuming-project initialization, and preserve saved choices.
+- Consuming projects follow their saved `chat_language` and `documentation_language` independently; this repository's Spanish chat preference is not a generated-project default.
 
 ## Evolving Instructions
 
