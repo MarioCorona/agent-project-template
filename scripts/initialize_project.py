@@ -284,6 +284,16 @@ def render_files(answers):
     files['AGENTS.md'] = files['AGENTS.md'].replace('<Chat Language>', answers['chat_language']).replace(
         '<Documentation Language>', answers['documentation_language'])
     tools = answers['native_tools']
+    if tools:
+        files['scripts/start_agent.py'] = (REPOSITORY / 'scripts/project_start.py').read_text(encoding='utf-8')
+    for provider in tools:
+        files[f'start-{provider}.cmd'] = (
+            '@echo off\r\n'
+            'rem SPDX-FileCopyrightText: 2026 Mario Corona\r\n'
+            'rem SPDX-License-Identifier: MIT\r\n'
+            'setlocal DisableDelayedExpansion\r\n'
+            'py -3 "%~dp0scripts\\start_agent.py" ' + provider + ' --target "%~dp0."\r\n'
+            'exit /b %errorlevel%\r\n')
     if 'claude' in tools:
         files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text(encoding='utf-8')
     for provider in adapter_tools(answers):
@@ -362,7 +372,7 @@ def plan_project(root, answers):
                 fail(f'Parent destination is not a directory: {parent}')
         if path.exists() and not path.is_file():
             fail(f'File destination is not a file: {path}')
-        action = 'create' if not path.exists() else 'unchanged' if path.read_text(encoding='utf-8') == content else 'preserve'
+        action = 'create' if not path.exists() else 'unchanged' if path.read_bytes() == content.encode('utf-8') else 'preserve'
         actions.append({'path': relative, 'action': action})
     return directories, files, actions
 

@@ -188,6 +188,33 @@ agents-monitor update . --from-snapshot /path/to/original/snapshot
 
 The older snapshot must have a valid `TOOLKIT.json` matching the project's content hash. Its renderer runs in an isolated temporary directory without project code or configured commands. A missing, edited or mismatched snapshot cannot be used to guess a baseline. Legacy preferences changed since original generation may produce conservative conflicts requiring review. Incomplete or invalid saved configuration must be reconciled before migration; update does not invent missing choices. Once migrated, the project records its baseline and no longer needs the older snapshot for subsequent updates. Unrecorded low-level initializations must first acquire a version record through `init`; update never guesses which toolkit generated them.
 
+## Start the Next Project Step Automatically
+
+Initialization and project updates create a portable `scripts/start_agent.py` and `start-codex.cmd` / `start-claude.cmd` for the selected providers, including quick setups whose specialist runtime decisions remain pending. From Windows CMD/Cmder, open the interactive client through the corresponding project shortcut:
+
+```bat
+start-codex.cmd
+start-claude.cmd
+```
+
+In PowerShell use `./start-codex.cmd` or `./start-claude.cmd`. These shortcuts require the Windows Python launcher (`py -3`). They locate their project from the shortcut path, so they also work when the project is moved or opened from another directory. The Python startup script is self-contained and does not import the shared toolkit.
+
+The installed command works across platforms:
+
+```sh
+agents-monitor start codex
+agents-monitor start claude --target /path/to/project
+agents-monitor start codex --dry-run
+```
+
+Alternatively use `python3 scripts/start_agent.py codex` (or `py -3 scripts/start_agent.py claude` on Windows). Install the selected provider CLI separately and make it available on PATH. The launcher excludes project-local commands from provider lookup to avoid recursively invoking wrappers. It runs in the project directory, keeps the session attached to the terminal, and returns the native client's exit code.
+
+The client receives an initial instruction to read `AGENTS.md`, `PROJECT_CONFIG.md` and the Claude bridge where applicable; respect both language preferences; reconcile any recovery checkpoint with current work; and continue the next authorized step. It asks one necessary question if a pending decision blocks progress. The launch does not authorize delegation, Git publication, model changes, automatic approvals or monitoring. Specialist adapters continue to require their confirmed runtime settings. The client itself determines the next step from project evidence; the launcher does not claim that a file's existence establishes approval or completed verification.
+
+Both clients document an initial prompt argument for interactive sessions: [Codex CLI reference](https://developers.openai.com/codex/cli/reference/) and [Claude CLI reference](https://code.claude.com/docs/en/cli-reference). These entry points use that supported mechanism. Opening the bare provider command or an IDE window does not execute the toolkit launcher; use the project shortcut or `agents-monitor start` to submit the automatic first turn. No global aliases, shell profiles or hook settings are changed. Claude's documented [SessionStart initialUserMessage](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) applies to other specified surfaces and is not used to promise an automatic first turn in the interactive terminal.
+
+`--dry-run` previews the command and initial instruction without opening a client, writing files or making a model call. Initialization and update themselves still start no session. Existing projects receive the startup files through the [update workflow](#update-an-initialized-project); customized startup files are subject to the same baseline/conflict rules as other toolkit files.
+
 ## Shared Guardian Engine
 
 The installation includes the engine and CLI without copying them into every project:

@@ -17,6 +17,11 @@ SPDX-License-Identifier: MIT
 - Follow `docs/agents/README.md` and the assigned role file for ownership, independent review, and handoffs. Use delegation only when authorized and supported by the host; do not claim that provider launch adapters exist unless verified.
 - The user may change preferences at any time. Update `PROJECT_CONFIG.md` and explain effects on pending work.
 
+## Session Startup
+
+- For selected tools, the generated `start-codex.cmd` / `start-claude.cmd` shortcuts and `agents-monitor start codex` / `agents-monitor start claude` open an interactive client with an automatic continuation prompt. They do not change client approval settings or grant additional authority.
+- At startup, read this file and `PROJECT_CONFIG.md`, reconcile any recovery checkpoint and current work, then identify and continue the next authorized pending step. Ask one necessary question when an unresolved decision blocks progress; do not repeat confirmed questions or infer approval from document existence.
+
 ## Language
 
 - Use <Chat Language> for chat and <Documentation Language> for project-authored documentation, following `chat_language` and `documentation_language` in `PROJECT_CONFIG.md`. Honor explicit user changes independently.

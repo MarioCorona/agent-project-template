@@ -577,6 +577,95 @@ class ToolkitInstallationTests(unittest.TestCase):
         self.assertIn('validation_error', result)
         self.assertEqual(self.snapshot(), before)
 
+    def fake_provider(self, provider, exit_code=0):
+        from fakes import fake_executable
+        directory = self.base / 'provider tools'
+        directory.mkdir(exist_ok=True)
+        body = ('import json,os,sys\n'
+                'print(json.dumps(dict(argv=sys.argv[1:],cwd=os.getcwd(),configuration_exists=os.path.isfile("PROJECT_CONFIG.md"))))\n'
+                f'sys.exit({exit_code})\n')
+        if os.name == 'nt':
+            path = directory / (provider + '.py')
+            path.write_text(body)
+            (directory / (provider + '.cmd')).write_text(
+                '@echo off\n"' + sys.executable + '" "%~dp0' + provider + '.py" %*\nexit /b %errorlevel%\n')
+        else:
+            fake_executable(directory / provider, body)
+        self.env['PATH'] = str(directory) + os.pathsep + self.env.get('PATH', '')
+
+    def test_start_opens_both_clients_with_continuation_prompt_and_project_cwd(self):
+        self.install()
+        self.initialize()
+        before = self.snapshot()
+        for provider in ('codex', 'claude'):
+            self.fake_provider(provider)
+            result = json.loads(self.tool('start', provider, '--target', self.project).stdout)
+            self.assertEqual(Path(result['cwd']), self.project)
+            self.assertTrue(result['configuration_exists'])
+            self.assertEqual(len(result['argv']), 1)
+            prompt = result['argv'][0]
+            for name in ('AGENTS.md', 'PROJECT_CONFIG.md', 'RESUME.md', 'Deferred', 'one necessary question'):
+                self.assertIn(name, prompt)
+            self.assertNotIn('--dangerously', prompt)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_start_dry_run_does_not_launch_client_or_change_project(self):
+        self.install()
+        self.initialize()
+        self.fake_provider('codex', exit_code=7)
+        before = self.snapshot()
+        result = json.loads(self.tool('start', 'codex', '--target', self.project, '--dry-run').stdout)
+        self.assertEqual(result['status'], 'planned')
+        self.assertEqual(result['model_calls'], 0)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_project_start_script_survives_project_move_and_has_no_toolkit_import_dependency(self):
+        self.install()
+        self.initialize()
+        self.fake_provider('codex')
+        moved = self.base / 'moved project'
+        self.project.rename(moved)
+        result = self.run_command([sys.executable, moved / 'scripts/start_agent.py', 'codex'])
+        self.assertEqual(Path(json.loads(result.stdout)['cwd']), moved)
+
+    def test_start_preserves_client_exit_code_and_skips_project_path_wrappers(self):
+        self.install()
+        self.initialize()
+        self.fake_provider('codex', exit_code=7)
+        local = self.project / ('codex.cmd' if os.name == 'nt' else 'codex')
+        local.write_text('Not the provider executable\n')
+        local.chmod(0o700)
+        self.env['PATH'] = str(self.project) + os.pathsep + self.env['PATH']
+        result = self.tool('start', 'codex', '--target', self.project, expected=7)
+        self.assertEqual(Path(json.loads(result.stdout)['cwd']), self.project)
+
+    def test_start_requires_selected_provider_and_available_cli(self):
+        self.install()
+        self.answers['native_tools'] = []
+        self.answer_file.write_text(json.dumps(self.answers))
+        self.initialize()
+        self.fake_provider('codex')
+        self.assertIn('not selected', self.tool('start', 'codex', '--target', self.project, expected=1).stderr)
+        self.answers['native_tools'] = ['codex']
+        self.answer_file.write_text(json.dumps(self.answers))
+        self.initialize()
+        self.env['PATH'] = str(self.base / 'missing-providers')
+        self.assertIn('available on PATH', self.tool('start', 'codex', '--target', self.project, expected=1).stderr)
+
+    def test_start_shortcuts_are_generated_and_ignored(self):
+        self.install()
+        self.initialize()
+        for provider in ('codex', 'claude'):
+            path = self.project / f'start-{provider}.cmd'
+            self.assertIn(b'py -3 "%~dp0scripts\\start_agent.py"', path.read_bytes())
+            self.assertIn('/' + path.name, (self.project / '.gitignore').read_text())
+        if os.name == 'nt':
+            import shutil
+            if shutil.which('py'):
+                self.fake_provider('codex')
+                result = self.run_command([self.project / 'start-codex.cmd'])
+                self.assertEqual(Path(json.loads(result.stdout)['cwd']), self.project)
+
     def test_update_requires_reconciliation_of_retired_provider_adapters(self):
         self.prepare_update()
         from scripts.initialize_project import configuration_text

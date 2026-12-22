@@ -88,6 +88,8 @@ Initialization creates or appends to the consuming project's `.gitignore`, exclu
 
 After installing a newer toolkit, preview project migration with `agents-monitor update . --dry-run`, then apply it with `agents-monitor update .`. The updater preserves saved configuration and local changes, stops on conflicting edits, creates recovery backups, and advances the version pin only after validation. See the [update workflow](docs/installation.md#update-an-initialized-project) for reviewed custom-file retention and older-project baselines.
 
+To open an interactive client and automatically continue the next authorized project step, run `agents-monitor start codex` or `agents-monitor start claude`. Windows projects also receive `start-codex.cmd` and `start-claude.cmd` for their selected providers. The startup prompt reads project instructions, saved preferences and recovery state; unresolved permissions stay pending. See [automatic session startup](docs/installation.md#start-the-next-project-step-automatically) for prerequisites and preview commands.
+
 ## Operating a Consuming Project
 
 The [coordinator workflow guide](docs/coordinator-workflow.md) describes how a Claude Code session opened inside an initialized project runs the design-first cycle: briefs and assignments, `plan-runtime`/`launch`/`confirm-progress`/`accept-completion`, evidence and write scopes, failure modes, budgets, and a worked example.

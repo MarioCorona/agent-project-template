@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Mario Corona
+# SPDX-License-Identifier: MIT
+"""Open an interactive provider session with a bounded project continuation prompt."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+PROMPT = (
+    'Read AGENTS.md and PROJECT_CONFIG.md before acting; for Claude also read CLAUDE.md. '
+    'Follow the saved chat and documentation languages independently. '
+    'If docs/operations/guardian/RESUME.md or managed recovery blocks exist, reconcile that checkpoint '
+    'with current files, Git state and unfinished validation before continuing. '
+    'Otherwise inspect project documents and current work to identify the next pending step in the '
+    'requirements, HLD, LLD and implementation workflow defined by the project instructions. '
+    'Continue that next step within existing authority. Ask one necessary question when a pending '
+    'decision blocks it; preserve confirmed answers and do not repeat them. '
+    'Deferred or missing decisions grant no approval, Git, delegation, cost or runtime authority. '
+    'File existence does not prove approval or passing checks. Do not invent completed work or '
+    'start monitoring. Keep this an interactive session under the client approval settings.'
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, 'Duplicate project configuration key: ' + key)
+        result[key] = value
+    return result
+
+
+def project_root(target, provider):
+    target = target.expanduser().absolute()
+    require(not any(path.is_symlink() for path in (target, *target.parents)), 'Project path cannot use symlinks')
+    root = target.resolve()
+    require(root.is_dir(), 'Project directory does not exist')
+    for name in ('AGENTS.md', 'PROJECT_CONFIG.md', '.agents-monitor.json'):
+        path = root / name
+        require(path.is_file() and not path.is_symlink(), 'Missing or unsafe project file: ' + name)
+    text = (root / 'PROJECT_CONFIG.md').read_text(encoding='utf-8')
+    start, end = '<!-- agent-project-config:start -->', '<!-- agent-project-config:end -->'
+    require(text.count(start) == text.count(end) == 1, 'Expected one managed project configuration block')
+    block = text.split(start, 1)[1].split(end, 1)[0].strip()
+    require(block.startswith('```json\n') and block.endswith('\n```'), 'Invalid managed project configuration')
+    record = json.loads(block[len('```json\n'):-len('\n```')], object_pairs_hook=unique)
+    require(isinstance(record, dict) and type(record.get('schema_version')) is int and
+            record['schema_version'] == 1 and isinstance(record.get('answers'), dict), 'Unsupported project configuration')
+    answers = record['answers']
+    tools = answers.get('native_tools')
+    require(isinstance(tools, list) and provider in tools, 'This provider is not selected in PROJECT_CONFIG.md')
+    for key in ('chat_language', 'documentation_language'):
+        require(isinstance(answers.get(key), str) and bool(answers[key].strip()), 'Confirm the project ' + key + ' before starting')
+    if provider == 'claude':
+        path = root / 'CLAUDE.md'
+        require(path.is_file() and not path.is_symlink(), 'Restore or reconcile CLAUDE.md before starting Claude')
+    return root
+
+
+def executable(provider, root):
+    # Inspect PATH explicitly: Windows lookup must not rediscover a project-local
+    # wrapper, and empty/relative current-directory entries must not cause loops.
+    suffixes = [''] if os.name != 'nt' else os.environ.get('PATHEXT', '.COM;.EXE;.BAT;.CMD').split(';')
+    for directory in os.environ.get('PATH', '').split(os.pathsep):
+        if not directory:
+            continue
+        folder = Path(directory).expanduser().resolve()
+        if folder.is_relative_to(root):
+            continue
+        for suffix in suffixes:
+            candidate = folder / (provider + suffix)
+            if (candidate.is_file() and not candidate.resolve().is_relative_to(root) and
+                    (os.name == 'nt' or os.access(candidate, os.X_OK))):
+                return candidate
+    raise ValueError('Install the ' + provider + ' CLI and make it available on PATH before starting')
+
+
+def start(provider, target, dry_run=False):
+    require(provider in {'codex', 'claude'}, 'Choose codex or claude')
+    root = project_root(target, provider)
+    command = [str(executable(provider, root)), PROMPT]
+    if dry_run:
+        print(json.dumps(dict(status='planned', provider=provider, cwd=str(root), command=command,
+                              monitor_started=False, model_calls=0), indent=2))
+        return 0
+    # Keep stdin/stdout/stderr attached to the terminal. No headless mode,
+    # automatic approval, model override, or background supervisor is added.
+    return subprocess.run(command, cwd=root).returncode
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('provider', choices=('codex', 'claude'))
+    parser.add_argument('--target', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    try:
+        return start(args.provider, args.target, args.dry_run)
+    except (OSError, ValueError) as error:
+        print(json.dumps(dict(status='error', message=str(error))), file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -175,6 +175,10 @@ def main():
     command.add_argument('--dry-run', action='store_true', help='Preview migration and conflicts without project writes')
     command.add_argument('--from-snapshot', type=Path, help='Verified older snapshot for legacy projects without generated-file hashes')
     command.add_argument('--keep', action='append', default=[], metavar='PATH', help='Explicitly retain a reviewed local file during migration; repeat for multiple files')
+    command = sub.add_parser('start', help='Open Claude or Codex and automatically continue the next authorized project step')
+    command.add_argument('provider', choices=('codex', 'claude'))
+    command.add_argument('--target', type=Path, default=Path.cwd())
+    command.add_argument('--dry-run', action='store_true', help='Preview the native command and initial prompt without starting a session')
     sub.add_parser('guardian', help='Forward arguments to the installed guardian CLI')
     args = parser.parse_args(argv)
     try:
@@ -183,7 +187,10 @@ def main():
             description = describe()
             print(json.dumps({key: description[key] for key in ('content_sha256', 'source_revision')}, indent=2))
             return 0
-        if args.command == 'update':
+        if args.command == 'start':
+            from project_start import start
+            return start(args.provider, consuming_root(args.target), args.dry_run)
+        elif args.command == 'update':
             from project_update import update
             result = update(consuming_root(args.target), dry_run=args.dry_run, from_snapshot=args.from_snapshot, keep=args.keep)
         elif args.command == 'init':
@@ -198,6 +205,8 @@ def main():
     except (OSError, ValueError) as error:
         print(json.dumps(dict(status='error', message=str(error))), file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == '__main__':
