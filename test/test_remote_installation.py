@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.toolkit_distribution import DEFAULT_REPOSITORY, REPOSITORIES, ROOT, bootstrap_command, collect, describe, source_repository
+from scripts.toolkit_distribution import DEFAULT_REPOSITORY, REPOSITORIES, ROOT, bootstrap_command, collect, describe, repository_sources, source_repository
 import fakes  # Establish hermetic Git configuration for these subprocess fixtures.
 
 
@@ -103,9 +103,9 @@ class RemoteInstallationTests(unittest.TestCase):
         cases = (
             ('git@github.com:MarioCorona/agent-project-template.git', 'github'),
             ('https://example-user:example-secret@github.com/MarioCorona/agent-project-template.git', 'github'),
-            ('ssh://git@github.com/MarioCorona/agent-project-template.git', 'gitea'),
-            ('git@private.example:private/project.git', 'gitea'),
-            ('https://github.com/another-user/unrelated.git', 'gitea'),
+            ('ssh://git@forge.example/team/toolkit.git', 'github'),
+            ('git@private.example:private/project.git', 'github'),
+            ('https://github.com/another-user/unrelated.git', 'github'),
         )
         for origin, host in cases:
             with self.subTest(origin=origin):
@@ -135,7 +135,7 @@ class RemoteInstallationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(REPOSITORIES['github'], result.stdout)
         github_digest = describe(self.source)['content_sha256']
-        self.git('config', 'remote.origin.url', REPOSITORIES['gitea'])
+        self.git('config', 'remote.origin.url', 'git@forge.example:team/toolkit.git')
         self.assertEqual(describe(self.source)['content_sha256'], github_digest)
         marker = snapshot / 'TOOLKIT.json'
         old_record = json.loads(marker.read_text())
@@ -144,11 +144,14 @@ class RemoteInstallationTests(unittest.TestCase):
         self.assertEqual(source_repository(snapshot), DEFAULT_REPOSITORY)
 
     def test_explicit_host_overrides_origin_and_rejects_conflicting_arguments(self):
+        private = self.source / '.gitea/distribution.json'
+        private.parent.mkdir()
+        private.write_text(json.dumps({'gitea': 'https://forge.example/team/toolkit.git'}))
         self.git('config', 'remote.origin.url', REPOSITORIES['github'])
         args = [sys.executable, str(self.source / 'scripts/install.py')]
         result = subprocess.run(args + ['--print-command', '--host', 'gitea'], capture_output=True, text=True, env=self.env)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(REPOSITORIES['gitea'], result.stdout)
+        self.assertIn('https://forge.example/team/toolkit.git', result.stdout)
         for extra in (['--host', 'github'], ['--print-command', '--host', 'github', '--repository', self.repository]):
             result = subprocess.run(args + extra, capture_output=True, text=True, env=self.env)
             self.assertNotEqual(result.returncode, 0)
@@ -167,8 +170,29 @@ class RemoteInstallationTests(unittest.TestCase):
             command = bootstrap_command(repository=REPOSITORIES['github'], shell=shell)
             self.assertIn(command, views['docs/installation-github.md'])
         self.assertIn(bootstrap_command(repository=REPOSITORIES['github']), views['.github/README.md'])
-        self.assertIn(bootstrap_command(), views['.gitea/README.md'])
+        sources = repository_sources(ROOT)
+        if 'gitea' in sources:
+            self.assertIn(bootstrap_command(repository=sources['gitea']), views['.gitea/README.md'])
+            self.assertIn('.gitea/installation.md', views)
+        else:
+            self.assertNotIn('.gitea/README.md', views)
         self.assertIn('../docs/installation-github.md', views['.github/README.md'])
+
+    def test_private_source_alias_is_explicit_and_survives_private_installation(self):
+        private = self.source / '.gitea/distribution.json'
+        private.parent.mkdir()
+        private.write_text(json.dumps({'gitea': 'https://forge.example/team/toolkit.git'}))
+        self.git('config', 'remote.origin.url', 'git@forge.example:team/toolkit.git')
+        self.assertEqual(source_repository(self.source), 'https://forge.example/team/toolkit.git')
+        result = subprocess.run([sys.executable, str(self.source / 'scripts/install.py'),
+                                 '--prefix', str(self.prefix), '--bin-dir', str(self.bin),
+                                 '--chat-language', 'English', '--documentation-language', 'English', '--non-interactive'],
+                                capture_output=True, text=True, env=self.env, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        snapshot = Path(json.loads(result.stdout)['snapshot'])
+        self.assertFalse((snapshot / '.gitea').exists())
+        self.assertEqual(repository_sources(snapshot)['gitea'], 'https://forge.example/team/toolkit.git')
+        self.assertEqual(source_repository(snapshot), 'https://forge.example/team/toolkit.git')
 
     def test_branch_or_tag_is_honored_and_revision_is_recorded(self):
         self.git('tag', 'stable')

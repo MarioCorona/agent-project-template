@@ -7,9 +7,9 @@ SPDX-License-Identifier: MIT
 
 # Install Once, Initialize Each Project
 
-**Installation host: GitHub.** [Use Gitea instead](installation.md).
+**Installation source: GitHub.**
 
-The repository homepages select a generated guide for their host. Direct Markdown files remain static; use the host link above when following a file from another mirror.
+The public documentation and download commands use GitHub. Private source editions can generate a separate guide from maintainer-only configuration without publishing that address.
 
 The toolkit provides a user-local installer and the `agents-monitor init` command. Python 3.11 or later is required. The local installer and initializer use only the standard library; they make no network/model calls, start no monitor, run no configured verification commands, and perform no Git initialization, commit or push in the consuming project. The optional standalone bootstrap uses Git to download the toolkit before running that local installer.
 
@@ -46,11 +46,10 @@ python3 scripts/install.py --print-command
 python3 scripts/install.py --print-command --shell powershell
 python3 scripts/install.py --print-command --shell cmd
 python3 scripts/install.py --print-command --host github
-python3 scripts/install.py --print-command --host gitea
 python3 scripts/install.py --print-command --repository YOUR_GIT_URL --ref YOUR_BRANCH_OR_TAG --prefix /path/to/storage --bin-dir /path/to/bin
 ```
 
-Rendering with `--print-command` performs no download or installation. Without an explicit override, it recognizes the known public GitHub/Gitea repository from the checkout's `origin`, including HTTPS and SSH forms. Installed snapshots retain their recorded source. Archives, older snapshots and unknown/private origins fall back to the canonical public Gitea URL; private addresses and embedded credentials are never inferred into generated commands. `--host github` / `--host gitea` explicitly choose a public mirror, while `--repository` selects a custom URL; the two flags are mutually exclusive. No network request is made to detect the host.
+Rendering with `--print-command` performs no download or installation. Without an explicit override it uses GitHub, or a source explicitly configured in the private checkout. Installed snapshots retain their recorded source and configured host aliases. Archives, older snapshots and unknown origins fall back to GitHub. Embedded credentials are never copied into generated commands. `--host github` chooses the public source; `--repository` selects a custom URL, and the two flags are mutually exclusive. No network request is made to detect the host. Private host aliases are available only with explicit local source configuration; the public repository contains no private host address.
 
 Adding `--dry-run` prints a bootstrap that downloads the selected source and only previews installation, without persistent installation writes. Repository/host/ref/shell options apply only to command generation. These bootstraps execute the installer from the selected repository; select a source you intend to install. Two sources with identical payloads reuse the same content-addressed snapshot and retain that snapshot's original recorded source; use an explicit override to choose another mirror.
 

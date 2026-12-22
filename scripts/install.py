@@ -9,11 +9,12 @@ import os
 import subprocess
 import sys
 
-from toolkit_distribution import REPOSITORIES, bootstrap_command, defaults, destination, install, replace_file, source_repository
+from toolkit_distribution import bootstrap_command, defaults, destination, install, replace_file, repository_sources, source_repository
 import project_languages as languages
 
 
 def main():
+    sources = repository_sources()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prefix', help='Snapshot storage; defaults to user-local application data')
     parser.add_argument('--bin-dir', help='Launcher directory; no shell profile or PATH changes are made')
@@ -21,7 +22,7 @@ def main():
     parser.add_argument('--print-command', action='store_true', help='Print a standalone command that downloads and installs on another machine')
     origin = parser.add_mutually_exclusive_group()
     origin.add_argument('--repository', help='Bootstrap-only explicit Git URL; defaults to the recognized source host')
-    origin.add_argument('--host', choices=tuple(REPOSITORIES), help='Bootstrap-only public host override: gitea or github')
+    origin.add_argument('--host', choices=tuple(sources), help='Bootstrap-only host override; private hosts require explicit source configuration')
     parser.add_argument('--ref', help='Bootstrap-only branch or tag; defaults to main')
     parser.add_argument('--shell', choices=('posix', 'powershell', 'cmd'), help='Bootstrap-only target shell; defaults to PowerShell on Windows or POSIX elsewhere')
     parser.add_argument('--chat-language', help='Default chat language for new projects; independent of documentation')
@@ -34,7 +35,7 @@ def main():
         if sys.version_info < (3, 11):
             raise ValueError('Python 3.11 or later is required')
         if args.print_command:
-            repository = args.repository if args.repository is not None else REPOSITORIES[args.host] if args.host else source_repository()
+            repository = args.repository if args.repository is not None else sources[args.host] if args.host else source_repository()
             print(bootstrap_command(repository,
                 args.ref if args.ref is not None else 'main', args.prefix, args.bin_dir, args.dry_run,
                 args.shell or ('powershell' if os.name == 'nt' else 'posix'),

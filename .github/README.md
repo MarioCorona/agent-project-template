@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 
 Reusable templates, agent instructions, and design documentation rules for software projects.
 
-Hosted on Gitea with a [GitHub replica](https://github.com/MarioCorona/agent-project-template). Each host has a generated homepage with matching installation commands. See [repository synchronization](../docs/repository-mirroring.md) for publication setup and [GitHub installation](../docs/installation-github.md) when viewing a direct Markdown file rather than the homepage.
+The public project is available on [GitHub](https://github.com/MarioCorona/agent-project-template). A separate private upstream retains maintainer-only configuration. See [public publication](../docs/repository-mirroring.md) for the filtered workflow and [installation](../docs/installation-github.md) for public download commands.
 
 The toolkit includes specialist role instructions, adapter templates for both supported tools, and a reproducible project initializer. The [guardian version 1 design](../docs/design/guardian-proposal.md) has a [local controller](../docs/guardian-controller.md), [authorized runtime planner](../docs/guardian-routing.md), and [foreground launcher](../docs/guardian-launcher.md), plus optional guardian instructions and wrappers. The launcher has fake-process coverage and one [authenticated Codex smoke validation](../docs/guardian-live-validation.md). One [authenticated Claude Code exec validation](../docs/claude-exec-live-validation.md) completed on Windows and passed independent handoff verification. Native named-agent discovery remains unverified.
 
@@ -23,7 +23,7 @@ python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.versio
 
 For Windows PowerShell, custom paths or selecting a branch/tag, see [one-command installation](../docs/installation-github.md#install-with-one-command). From an already downloaded checkout, `python3 scripts/install.py` still performs the local installation.
 
-The command generator recognizes known GitHub/Gitea `origin` URLs and retains that source in installed snapshots. Use `--print-command --host github` or `--print-command --host gitea` to choose explicitly. Static Markdown code blocks cannot inspect the browser host; use the matching installation guide.
+The public installer defaults to GitHub. Use `--print-command --host github` explicitly, or `--repository YOUR_GIT_URL` for a custom source. Private host aliases require local maintainer configuration and are excluded from public exports.
 
 Then initialize a new or existing project using the installed command:
 

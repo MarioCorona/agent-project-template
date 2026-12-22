@@ -20,16 +20,42 @@ PAYLOAD = ('agents', 'templates', 'rules', 'scripts', 'src', 'docs', 'examples')
 SNAPSHOT = 'TOOLKIT.json'
 INSTALLATION = 'installation.json'
 DEFAULT_REPOSITORY = 'https://github.com/MarioCorona/agent-project-template.git'
-REPOSITORIES = {'gitea': DEFAULT_REPOSITORY,
-                'github': 'https://github.com/MarioCorona/agent-project-template.git'}
+REPOSITORIES = {'github': DEFAULT_REPOSITORY}
+
+
+def repository_sources(root=ROOT):
+    """Private host configuration stays outside the public source tree."""
+    root = Path(root)
+    private = root / '.gitea/distribution.json'
+    marker = root / SNAPSHOT
+    require(not private.is_symlink() and not (root / '.gitea').is_symlink(), 'Private distribution configuration cannot use symlinks')
+    if private.is_file():
+        extra = json.loads(private.read_text(encoding='utf-8'))
+    elif marker.is_file():
+        require(not marker.is_symlink(), 'Toolkit snapshot manifest cannot use symlinks')
+        extra = json.loads(marker.read_text(encoding='utf-8')).get('repository_sources', {})
+    else:
+        extra = {}
+    require(isinstance(extra, dict) and set(extra) <= {'github', 'gitea'}, 'Invalid repository source configuration')
+    sources = dict(REPOSITORIES)
+    for key, value in extra.items():
+        require(isinstance(value, str) and '\n' not in value and '\r' not in value, 'Invalid repository source URL')
+        parsed = urlsplit(value)
+        require(parsed.scheme == 'https' and parsed.hostname and not parsed.username and not parsed.password and
+                not parsed.query and not parsed.fragment and parsed.path.endswith('.git'),
+                'Repository source must be an HTTPS Git URL without credentials')
+        require(key != 'github' or value == DEFAULT_REPOSITORY, 'The public source must remain GitHub')
+        sources[key] = value
+    return sources
 
 
 def source_repository(root=ROOT):
     """Recognize public mirrors locally; never render credentials or private hosts."""
     root = Path(root)
+    sources = repository_sources(root)
     if (root / SNAPSHOT).exists():
         value = describe(root).get('source_repository')
-        return value if value in REPOSITORIES.values() else DEFAULT_REPOSITORY
+        return value if value in sources.values() else DEFAULT_REPOSITORY
     if not (root / '.git').exists():
         return DEFAULT_REPOSITORY
     result = subprocess.run(['git', '-C', str(root), 'config', '--get', 'remote.origin.url'],
@@ -42,7 +68,7 @@ def source_repository(root=ROOT):
         else:
             match = re.fullmatch(r'(?:[^@/:]+@)?([^/:]+):(.+)', value)
             host, path = match.groups() if match else ('', '')
-        for public in REPOSITORIES.values():
+        for public in sources.values():
             parsed = urlsplit(public)
             if (host or '').lower() == parsed.hostname and path.removesuffix('.git').lower() == parsed.path.lstrip('/').removesuffix('.git').lower():
                 return public
@@ -159,7 +185,7 @@ def describe(root=ROOT, files=None):
         if result.returncode == 0:
             revision = result.stdout.strip()
     return dict(schema_version=1, content_sha256=digest, source_revision=revision,
-                source_repository=source_repository(root), files=file_hashes)
+                source_repository=source_repository(root), repository_sources=repository_sources(root), files=file_hashes)
 
 
 def replace_file(path, content, previous=None, executable=False):

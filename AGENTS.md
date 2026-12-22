@@ -24,8 +24,8 @@ SPDX-License-Identifier: MIT
 
 ## Repository Scope
 
-- Gitea is the canonical repository; GitHub is its publication replica. Follow `docs/repository-mirroring.md`, verify local push destinations, and check both remote results before reporting synchronized publication. Local dual-push configuration is not proof of a server-side mirror.
-- Edit root `README.md` and `docs/installation.md` as the canonical documentation; regenerate host views with `python3 scripts/render_host_docs.py` and check them with `--check`. Do not manually maintain divergent `.gitea/README.md`, `.github/README.md` or `docs/installation-github.md` copies.
+- The private upstream and public GitHub export have distinct histories. Never push private source branches directly to GitHub or configure a full mirror/dual push. Follow `docs/repository-mirroring.md`; the public exporter uses private configuration, an explicit branch allowlist and verified content filtering. Preserve upstream history and publish only the reviewed export.
+- Keep private host addresses and publication settings under `.gitea/`, which is excluded from public history. The shared installer defaults to GitHub. Edit root `README.md` and `docs/installation.md` as canonical public documentation; regenerate views with `python3 scripts/render_host_docs.py` and check them with `--check`.
 
 - Maintain reusable templates in `templates/`, shared rules in `rules/`, agent definitions in `agents/`, and examples in `examples/`.
 - Follow `rules/project-initialization.md` when initializing a consuming project, not when maintaining this template repository.
