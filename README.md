@@ -11,10 +11,10 @@ The public repository is on [GitHub](https://github.com/MarioCorona/agent-projec
 
 ## Install, Initialize and Start
 
-Install version 1.4.0 on Linux/macOS:
+Install version 1.5.0 on Linux/macOS:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.4.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.5.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 See [installation](docs/installation.md#install-with-one-command) for Windows CMD, PowerShell, custom locations and development versions. From an existing download, run `python3 scripts/install.py`.
@@ -114,3 +114,13 @@ Code, documentation, templates, adapters and examples use the [MIT License](LICE
 ## Gitflow and Code Review
 
 Changes follow [Gitflow and independent review](docs/git-workflow.md). The `code-reviewer` specialist leaves durable comments on every change, verifies code/documentation correspondence and independently closes findings before integration. Existing projects adopt these instructions through explicit toolkit migration; saved permissions and pins are preserved.
+
+Manually imported projects can enroll shared tooling without regenerating the application:
+
+```sh
+agents-monitor adopt /path/to/project --dry-run
+agents-monitor adopt /path/to/project
+agents-monitor update /path/to/project
+```
+
+Adoption preserves custom configuration and project-owned documents; subsequent updates manage shared tooling only. See [manual-project adoption](docs/installation.md#adopt-a-manually-imported-project).

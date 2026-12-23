@@ -194,6 +194,9 @@ def main():
     command.add_argument('--dry-run', action='store_true', help='Preview migration and conflicts without project writes')
     command.add_argument('--from-snapshot', type=Path, help='Verified older snapshot for legacy projects without generated-file hashes')
     command.add_argument('--keep', action='append', default=[], metavar='PATH', help='Explicitly retain a reviewed local file during migration; repeat for multiple files')
+    command = sub.add_parser('adopt', help='Enroll existing manual shared tooling without rewriting project configuration or documents')
+    command.add_argument('target', nargs='?', type=Path, default=Path.cwd())
+    command.add_argument('--dry-run', action='store_true', help='Preview enrollment without writing files or creating a version record')
     command = sub.add_parser('start', help='Open Claude or Codex and automatically continue the next authorized project step')
     command.add_argument('provider', choices=('codex', 'claude'))
     command.add_argument('--target', type=Path, default=Path.cwd())
@@ -273,9 +276,11 @@ def main():
         elif args.command == 'start':
             from project_start import start
             return start(args.provider, consuming_root(args.target), args.dry_run)
-        elif args.command == 'update':
+        elif args.command in {'update', 'adopt'}:
             from project_update import update
-            result = update(consuming_root(args.target), dry_run=args.dry_run, from_snapshot=args.from_snapshot, keep=args.keep)
+            result = update(consuming_root(args.target), dry_run=args.dry_run,
+                            from_snapshot=getattr(args, 'from_snapshot', None),
+                            keep=getattr(args, 'keep', ()), adopt=args.command == 'adopt')
         elif args.command == 'feature':
             tracking = args.plan is not None or args.status or args.record_approval is not None or args.record_check is not None or args.task is not None
             require(not args.revise or args.plan is not None, '--revise requires --plan FILE')

@@ -80,11 +80,16 @@ def watcher(root):
 
 def status(root):
     answers, _ = bootstrap.read_configuration(root)
-    bootstrap.validate_answers(answers)
     record_path = bootstrap.safe_path(root, '.agents-monitor.json')
     record = bootstrap.load_json(record_path.read_text(encoding='utf-8')) if record_path.is_file() else {}
     require(isinstance(record, dict) and (not record or type(record.get('schema_version')) is int and
-            record['schema_version'] == 1 and isinstance(record.get('toolkit'), dict)), 'Invalid project toolkit record')
+            (record['schema_version'] == 1 and record.get('mode', 'initialized') == 'initialized' or
+             record['schema_version'] == 2 and record.get('mode') == 'adopted') and
+            isinstance(record.get('toolkit'), dict)), 'Invalid project toolkit record')
+    if record.get('mode') == 'adopted':
+        answers = {key: value for key, value in answers.items()
+                   if key in bootstrap.QUESTIONS or key == 'deferred_decisions'}
+    bootstrap.validate_answers(answers)
     details = ledger(root)
     return dict(status='observed', target=str(root), preference=answers.get('supervision_startup', 'pending'),
                 toolkit=record.get('toolkit'), configuration_complete=not bootstrap.missing_answers(answers),

@@ -234,6 +234,38 @@ def adapter_tools(answers):
     return answers.get('native_tools') or []
 
 
+def render_shared_files(answers):
+    """Render shared tooling only; never regenerate project-owned instructions/designs."""
+    files = {}
+    template = REPOSITORY / 'templates'
+    for source in (REPOSITORY / 'agents').glob('*.md'):
+        files['docs/agents/' + source.name] = source.read_text(encoding='utf-8')
+    files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text(encoding='utf-8')
+    files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text(encoding='utf-8')
+    files['docs/supervision-startup.md'] = (REPOSITORY / 'docs/supervision-startup.md').read_text(encoding='utf-8')
+    files['docs/feature-workflow.md'] = (REPOSITORY / 'docs/feature-workflow.md').read_text(encoding='utf-8')
+    files['docs/feature-plans.md'] = (REPOSITORY / 'docs/feature-plans.md').read_text(encoding='utf-8')
+    files['docs/git-workflow.md'] = (REPOSITORY / 'docs/git-workflow.md').read_text(encoding='utf-8')
+    files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
+    files['docs/licenses/agents-monitor/LICENSE'] = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8')
+    for provider in adapter_tools(answers):
+        directory = '.codex' if provider == 'codex' else '.claude'
+        suffix = '.toml' if provider == 'codex' else '.md'
+        for role in sorted(ROLES):
+            relative = f'{directory}/agents/{role}{suffix}'
+            content = (template / relative).read_text(encoding='utf-8')
+            if answers.get('runtime_profile') == 'explicit':
+                setting = answers['runtime_settings'][provider][role]
+                quote = lambda value: json.dumps(value, ensure_ascii=False)
+                if provider == 'codex':
+                    content += '\nmodel = ' + quote(setting['model']) + '\nmodel_reasoning_effort = ' + quote(setting['effort']) + '\n'
+                    content = content.replace('# Model and reasoning effort intentionally inherit host settings.', '# Explicit runtime settings selected in PROJECT_CONFIG.md.')
+                else:
+                    content = content.replace('model: inherit\n', 'model: ' + quote(setting['model']) + '\neffort: ' + quote(setting['effort']) + '\n', 1)
+            files[relative] = content
+    return files
+
+
 def render_files(answers):
     answers = dict(answers)
     for key in ('scope', 'technologies', 'deferred_technologies'):
@@ -245,16 +277,7 @@ def render_files(answers):
     template = REPOSITORY / 'templates'
     for relative in ('AGENTS.md', 'README.md', 'docs/design/requirements.md', 'docs/design/HLD.md', 'docs/design/lld/LLD-TEMPLATE.md', 'docs/design/adr/ADR-TEMPLATE.md', 'docs/audits/AUDIT-TEMPLATE.md', 'docs/agents/TASK-TEMPLATE.md', 'docs/testing/README.md'):
         files[relative] = (template / relative).read_text(encoding='utf-8')
-    for source in (REPOSITORY / 'agents').glob('*.md'):
-        files['docs/agents/' + source.name] = source.read_text(encoding='utf-8')
-    files['docs/documentation-rules.md'] = (REPOSITORY / 'rules/documentation.md').read_text(encoding='utf-8')
-    files['docs/runtime-adapters.md'] = (REPOSITORY / 'rules/runtime-adapters.md').read_text(encoding='utf-8')
-    files['docs/supervision-startup.md'] = (REPOSITORY / 'docs/supervision-startup.md').read_text(encoding='utf-8')
-    files['docs/feature-workflow.md'] = (REPOSITORY / 'docs/feature-workflow.md').read_text(encoding='utf-8')
-    files['docs/feature-plans.md'] = (REPOSITORY / 'docs/feature-plans.md').read_text(encoding='utf-8')
-    files['docs/git-workflow.md'] = (REPOSITORY / 'docs/git-workflow.md').read_text(encoding='utf-8')
-    files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
-    files['docs/licenses/agents-monitor/LICENSE'] = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8')
+    files.update(render_shared_files(answers))
     readme = files['README.md'].replace('<Project Name>', answers['name'])
     readme = readme.replace('<Describe the purpose and initial scope from the confirmed configuration.>', answers['purpose'] + '\n\nInitial scope: ' + answers['scope'])
     readme = readme.replace('<Document prerequisites, setup, and run commands once technologies are selected.>', 'Selected technologies: ' + answers['technologies'] + '\n\nDeferred technology decisions: ' + answers['deferred_technologies'] + '\n\nSetup and run commands remain to be documented from the selected toolchain.')
@@ -283,21 +306,6 @@ def render_files(answers):
             'exit /b %errorlevel%\r\n')
     if 'claude' in tools:
         files['CLAUDE.md'] = (template / 'CLAUDE.md').read_text(encoding='utf-8')
-    for provider in adapter_tools(answers):
-        directory = '.codex' if provider == 'codex' else '.claude'
-        suffix = '.toml' if provider == 'codex' else '.md'
-        for role in sorted(ROLES):
-            relative = f'{directory}/agents/{role}{suffix}'
-            content = (template / relative).read_text(encoding='utf-8')
-            if answers.get('runtime_profile') == 'explicit':
-                setting = answers['runtime_settings'][provider][role]
-                quote = lambda value: json.dumps(value, ensure_ascii=False)
-                if provider == 'codex':
-                    content += '\nmodel = ' + quote(setting['model']) + '\nmodel_reasoning_effort = ' + quote(setting['effort']) + '\n'
-                    content = content.replace('# Model and reasoning effort intentionally inherit host settings.', '# Explicit runtime settings selected in PROJECT_CONFIG.md.')
-                else:
-                    content = content.replace('model: inherit\n', 'model: ' + quote(setting['model']) + '\neffort: ' + quote(setting['effort']) + '\n', 1)
-            files[relative] = content
     return files
 
 
