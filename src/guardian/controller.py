@@ -121,6 +121,13 @@ class Controller:
                 work_id TEXT NOT NULL REFERENCES work(id), outcome TEXT NOT NULL,
                 signature TEXT NOT NULL, run_id TEXT NOT NULL, verifier TEXT NOT NULL,
                 PRIMARY KEY(work_id, outcome), UNIQUE(work_id, signature));
+            CREATE TABLE IF NOT EXISTS completion_reconciliations(
+                run_id TEXT PRIMARY KEY REFERENCES runs(id),
+                replacement_run_id TEXT NOT NULL REFERENCES runs(id),
+                verifier TEXT NOT NULL, reason TEXT NOT NULL, criteria TEXT NOT NULL,
+                original_evidence TEXT NOT NULL, replacement_evidence TEXT NOT NULL,
+                decision_ref TEXT NOT NULL, clock_scope TEXT NOT NULL,
+                observed_at REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS findings(
                 work_id TEXT NOT NULL REFERENCES work(id), fingerprint TEXT NOT NULL,
                 occurrences INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0,
@@ -389,6 +396,34 @@ class Controller:
             self.db.execute('UPDATE runs SET accepted=1 WHERE id=?', (run_id,))
         return {'handoff_accepted': True, 'design_approved': False}
 
+    def reconcile_completion(self, decision, decision_ref):
+        """Retain an old claim while recording its accepted same-work successor."""
+        fields = {'run_id', 'replacement_run_id', 'verifier', 'reason', 'verified_criteria'}
+        require(isinstance(decision, dict) and set(decision) == fields, 'Invalid completion reconciliation fields')
+        for name in fields - {'verified_criteria'}:
+            text(decision[name], name)
+        text(decision_ref, 'decision reference', 512)
+        criteria = strings(decision['verified_criteria'], 'verified criteria')
+        with self.transaction():
+            original = self.run(decision['run_id'])
+            replacement = self.run(decision['replacement_run_id'])
+            require(original['state'] == 'COMPLETED' and not original['accepted'], 'Original claim must be completed and unaccepted')
+            require(original['id'] != replacement['id'] and original['work_id'] == replacement['work_id'], 'Replacement must be a distinct same-work run')
+            require(replacement['state'] == 'COMPLETED' and replacement['accepted'], 'Replacement completion must already be accepted')
+            require(replacement['terminal_order'] > original['terminal_order'], 'Replacement must complete after original claim')
+            require(decision['verifier'] not in (original['agent_id'], replacement['agent_id']), 'Reconciliation requires a distinct verifier')
+            require(set(criteria) == set(json.loads(original['criteria'])), 'All original criteria must be explicitly verified')
+            require(not self.db.execute('SELECT 1 FROM completion_reconciliations WHERE run_id=?', (original['id'],)).fetchone(), 'Completion already reconciled')
+            old = self.db.execute('SELECT * FROM milestones WHERE run_id=? ORDER BY sequence DESC LIMIT 1', (original['id'],)).fetchone()
+            new = self.db.execute('SELECT * FROM milestones WHERE run_id=? ORDER BY sequence DESC LIMIT 1', (replacement['id'],)).fetchone()
+            require(old is not None, 'Original terminal evidence is required')
+            require(new is not None and new['confirmed'], 'Replacement final evidence must be confirmed')
+            self._verify_evidence(json.loads(new['evidence']))
+            self.db.execute('INSERT INTO completion_reconciliations VALUES (?,?,?,?,?,?,?,?,?,?)', (
+                original['id'], replacement['id'], decision['verifier'], decision['reason'],
+                encoded(criteria), old['evidence'], new['evidence'], decision_ref, self.scope, self.now()))
+        return {'completion_reconciled': True, 'original_accepted': False, 'replacement_run_id': replacement['id'], 'design_approved': False}
+
     def _evaluate(self, now):
         signals = {}
         def signal(work, cause, detail):
@@ -398,7 +433,8 @@ class Controller:
         waits = {}
         for run in runs:
             if run['state'] not in ACTIVE:
-                if run['state'] == 'COMPLETED' and not run['accepted']:
+                reconciled = self.db.execute('SELECT 1 FROM completion_reconciliations WHERE run_id=?', (run['id'],)).fetchone()
+                if run['state'] == 'COMPLETED' and not run['accepted'] and not reconciled:
                     signal(run['work_id'], 'unverified_completion', run['id'])
                 continue
             if run['clock_scope'] != self.scope or now < run['started']:
@@ -459,7 +495,8 @@ class Controller:
                 item['max_launches'] = self.launch_limit(item['id'])
                 item['remaining_launches'] = item['max_launches'] - item['launches']
                 item['budget_extensions'] = [dict(row) for row in self.db.execute('SELECT * FROM work_budget_extensions WHERE work_id=? ORDER BY sequence', (item['id'],))]
-        return {'work_items': work, 'runs': runs, 'alerts': alerts, 'observer_session': self.session,
+            reconciliations = [dict(row) for row in self.db.execute('SELECT * FROM completion_reconciliations ORDER BY run_id')]
+        return {'work_items': work, 'runs': runs, 'alerts': alerts, 'completion_reconciliations': reconciliations, 'observer_session': self.session,
                 'supervision': 'checkpoint-based; no external runner attached',
                 'in_flight_cancellation': 'unsupported', 'model_calls': 0,
                 'metered_tokens': None, 'metered_cost': None}

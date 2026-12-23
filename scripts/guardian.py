@@ -72,6 +72,9 @@ def main():
     accept.add_argument('--run', required=True)
     accept.add_argument('--verifier', required=True)
     accept.add_argument('--criterion', action='append', required=True)
+    reconcile = commands.add_parser('reconcile-completion')
+    reconcile.add_argument('--decision', type=Path, required=True,
+                           help='Workspace-local verified successor decision; retains original claims and counters')
     budget = commands.add_parser('extend-work-budget')
     budget.add_argument('--decision', type=Path, required=True, help='Explicit workspace-local authorization JSON; preserves all counters')
     commands.add_parser('inspect')
@@ -205,6 +208,12 @@ def main():
             result = controller.confirm_progress(args.run, args.sequence, args.outcome, args.verifier, args.resolved_finding)
         elif args.command == 'accept-completion':
             result = controller.accept_completion(args.run, args.verifier, args.criterion)
+        elif args.command == 'reconcile-completion':
+            decision_path = args.decision.resolve(strict=True)
+            decision_relative = decision_path.relative_to(root).as_posix()
+            decision_snapshot = decision_path.read_bytes()
+            decision_ref = decision_relative + '#sha256:' + hashlib.sha256(decision_snapshot).hexdigest()
+            result = controller.reconcile_completion(load(decision_path, decision_snapshot), decision_ref)
         elif args.command == 'configure-routing':
             if args.from_project:
                 routing_policy = project_routing(root)

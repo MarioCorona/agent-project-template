@@ -43,6 +43,35 @@ Two or more evidence-free handoffs, as configured, inhibit another ordinary laun
 
 ## Completion and Restart
 
+When later counted work has independently verified the outstanding criteria of a
+historical unaccepted completion, the trusted coordinator can record that successor
+without accepting or rewriting the historical claim:
+
+```sh
+python3 scripts/guardian.py --workspace /path/to/project reconcile-completion --decision /path/to/project/docs/completion-decision.json
+```
+
+The workspace-local JSON decision contains exactly `run_id`,
+`replacement_run_id`, `verifier`, `reason` and `verified_criteria`. The coordinator
+must inspect the later evidence and explicitly verify every original criterion;
+hashes and an accepted successor alone do not prove semantic coverage. The original
+must be completed and unaccepted. Its successor must be a distinct, later,
+completed and already accepted run in the same work item. Its latest confirmed
+evidence is rehashed before recording the decision. Both agent identities are
+excluded as verifiers. Unaccepted or changed successors are rejected.
+
+An additive append-only journal retains the decision path/hash, original milestone
+evidence, successor evidence, verifier, reason and criteria. Inspection exposes
+that journal. Only this original claim's `unverified_completion` alert is retired;
+other incidents, quotas, reservations and launch counts remain governing. Original
+state, acceptance flag, milestones, findings and counters are unchanged. The old
+claim remains unavailable as an accepted dependency, and no audit PASS or design
+approval is invented. Appended historical resolutions need not match an original
+milestone again: its captured evidence is retained while the accepted successor's
+current evidence is verified. Reconciliation is not a way to approve incomplete
+work without a genuinely accepted, evidence-supported successor. A duplicate
+decision is rejected rather than overwriting the journal. No model call occurs.
+
 `COMPLETED` is an unverified claim. The coordinator must confirm the latest milestone's evidence and explicitly name every registered acceptance criterion before `accept-completion` accepts the handoff. Acceptance rechecks the artifact hashes; an earlier verified interim milestone cannot substitute for an unverified final report, and changed artifacts invalidate the recorded verification. Terminal evidence is not rewritten: reconcile the captured artifact revision or register a new counted assignment for revised work. This is never a design approval or audit PASS. A terminal run cannot resume; further execution needs a new counted registration. A required dependency is available only after its own completion handoff is accepted.
 
 Monotonic time is associated with the host boot identifier on Linux (`boot_id`) and Windows (prefetcher `BootId` with the machine GUID), or an instance-specific fallback elsewhere, where ledger times cannot be compared across processes. Counts and evidence survive reopening. A new observer session starts with unknown liveness until fresh evidence arrives. An incompatible clock scope produces `clock_unknown` instead of fabricated elapsed time; interrupt the prior assignment through a recorded terminal event and diagnose before registering further work. An explicit shared `--session` identifies one live observer epoch across CLI checkpoints; choose a new value after a real supervisor restart. Do not reuse it to imply fresh observations.
