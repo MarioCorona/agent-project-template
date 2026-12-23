@@ -43,6 +43,12 @@ SPDX-License-Identifier: MIT
 - Create documents when needed; example filenames are not required project records.
 - Preserve existing files and saved preferences when applying template updates.
 
+## Gitflow and Change Review
+
+- Follow `docs/git-workflow.md`: develop changes on task branches, integrate into `develop` only after independent review, and use release/hotfix branches for `main`. Preserve existing branch names and saved Git permissions; resolve conflicting policies before Git operations. Initialization creates no Git branches.
+- Assign `code-reviewer` to every change, including code, tests, configuration and documentation. Retain its comments and resolution history in `docs/audits/`; integration requires its current `PASS` with no unresolved findings on the exact candidate and target revisions, matching code/documentation, and passing required checks.
+- Fix findings through their owners and return to the reviewer until it confirms closure. Later substantive edits or target changes invalidate review. A self-check, missing reviewer, incomplete review or passing tests alone cannot authorize integration. Review is separate from design approval, user acceptance, commit and push permission.
+
 ## Directory Naming
 
 - Use lowercase names for all project directories.

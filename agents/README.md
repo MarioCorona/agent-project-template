@@ -16,6 +16,7 @@ Reusable responsibilities and collaboration rules for a coordinating session and
 - [LLD architect](lld-architect.md)
 - [LLD auditor](lld-auditor.md)
 - [Implementer](implementer.md)
+- [Code reviewer](code-reviewer.md)
 - [Tester](tester.md)
 - [Mutation tester](mutation-tester.md)
 - [Runtime selection policy](runtime-policy.md)
@@ -37,7 +38,8 @@ The optional [guardian](guardian.md) diagnoses incidents and recommends bounded 
 9. The configured authority approves the LLD, with the coordinator recording evidence.
 10. `implementer` implements the approved behavior; `tester` develops independent verification against that behavior.
 11. After ordinary tests pass, mutation-tester independently diagnoses test effectiveness for project-identified critical changes, or when the coordinator requests it; tester owns test improvements and mutation-tester independently verifies them.
-12. The coordinator checks the integrated result and applies the configured delivery and Git policies. Mutation review precedes implementation acceptance when required by the project policy; its report grants no approval.
+12. `code-reviewer` independently reviews every change, leaves durable comments, checks code/documentation correspondence and verifies repairs until no findings remain. Follow `docs/git-workflow.md`; incomplete or stale review blocks integration.
+13. The coordinator integrates only the exact independently reviewed result through Gitflow and applies the configured delivery and Git policies. Mutation review precedes implementation acceptance when required by the project policy; its report grants no approval.
 
 An audit verdict and a design approval are separate actions. User decisions already recorded in the task remain authoritative. Do not ask for the same decision again. Only `requirements-analyst` questions the user directly, and only within its interview; every other specialist returns unresolved user-owned decisions to the coordinator.
 
@@ -109,6 +111,13 @@ All roles may read relevant project files. Write ownership below is the default 
 - Reads implementation to investigate defects and supplies reproducible evidence to the implementer.
 - Does not change source code or normative designs or weaken expected behavior to make checks pass.
 
+### code-reviewer
+
+- Reviews every change independently, including documentation and tooling, and writes assigned reports/evidence only.
+- Verifies behavior against governing contracts and current documentation, including installation, execution, configuration and migration instructions.
+- Leaves comments with exact reviewed identities, stable finding IDs and repair/closure evidence; re-reviews corrections until no findings remain.
+- Does not repair reviewed files, self-review, merge or grant design/push authority. Missing, incomplete or stale review blocks integration.
+
 ### mutation-tester
 
 - Diagnoses test effectiveness against approved contracts after a passing ordinary baseline, before implementation acceptance for project-identified critical changes or on coordinator request elsewhere.
@@ -171,6 +180,8 @@ Every handoff reports changed files, reviewed revisions, governing clauses and f
 - Do not install packages, alter global settings, or expand access merely to conceal an environment failure. Follow the saved project policy and coordinate any necessary scope change.
 
 ## Delivery and Git
+
+Follow `docs/git-workflow.md` for Gitflow branches, independent `code-reviewer` comments on every change, documentation correspondence and the repair loop before integration. Preserve saved project policies; resolve conflicts before Git operations. A passing automated suite alone does not satisfy this gate, and unavailable delegation never permits self-approval.
 
 Use the checks configured for the consuming project; do not assume a language, package manager, command, or numbered LLD. Select verification appropriate to the changed behavior and rerun affected checks after corrections.
 

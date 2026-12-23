@@ -10,12 +10,12 @@ from .controller import TERMINAL, encoded, require, text
 
 
 SPECIALISTS = {'requirements-analyst', 'requirements-auditor', 'hld-architect', 'hld-auditor',
-               'lld-architect', 'lld-auditor', 'implementer', 'tester', 'mutation-tester'}
-OPTIONAL_SPECIALISTS = {'mutation-tester'}
+               'lld-architect', 'lld-auditor', 'implementer', 'tester', 'mutation-tester', 'code-reviewer'}
+OPTIONAL_SPECIALISTS = {'mutation-tester', 'code-reviewer'}
 ROUTED_ROLES = SPECIALISTS | {'guardian'}
 TASK_CLASSES = {'default', 'routine', 'complex'}
 AUDITORS = {'hld-auditor', 'lld-auditor'}
-REVIEW_ROLES = AUDITORS | {'mutation-tester'}
+REVIEW_ROLES = AUDITORS | {'mutation-tester', 'code-reviewer'}
 
 
 def validate_policy(policy):

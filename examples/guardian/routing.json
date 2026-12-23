@@ -63,6 +63,10 @@
     "mutation-tester": {
       "default": "standard",
       "complex": "deep-review"
+    },
+    "code-reviewer": {
+      "default": "standard",
+      "complex": "deep-review"
     }
   },
   "escalations": {

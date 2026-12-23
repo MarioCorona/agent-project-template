@@ -27,7 +27,7 @@ Do not overwrite `.codex/config.toml` or alter parent sandbox and approval setti
 
 Copy the Markdown wrappers into `.claude/agents/`. Keep canonical role instructions in `docs/agents/`; do not duplicate the role bodies or rely on a symlink. Headers set `name`, `description`, tools, and `model: inherit`. Effort is omitted for session inheritance. Replace model and effort only with confirmed supported choices when the project selects an explicit profile.
 
-The tool list excludes further delegation. Auditors and the diagnostic-only mutation-tester can write their assigned reports but do not receive the Edit tool. Mutation-tester uses Bash for authorized baseline/mutation commands in declared disposable paths; its instruction and write scopes still forbid permanent source/test repair. This does not make Write or Bash a path-level permission boundary; assigned ownership still applies.
+The tool list excludes further delegation. Auditors, code-reviewer and the diagnostic-only mutation-tester can write their assigned reports but do not receive the Edit tool. Mutation-tester uses Bash for authorized baseline/mutation commands in declared disposable paths; its instruction and write scopes still forbid permanent source/test repair. This does not make Write or Bash a path-level permission boundary; assigned ownership still applies.
 
 Restart the session when introducing its first agent directory if the host does not discover it dynamically. Check for conflicting user or organization definitions and inspect actual launch settings; a requested model is not proof of the model used.
 
@@ -48,7 +48,7 @@ Verify native role discovery and one bounded launch in the target environment be
 
 ## Current Validation Scope
 
-The current static contract covers eighteen required adapters across nine specialist roles and two providers. Counted CLI/App Server execution and native context reporting have later live validation records in the toolkit documentation. Those executions load role instructions explicitly; native named-role discovery and an end-to-end design-to-implementation workflow remain unverified. The dated record below describes the original adapter check and does not summarize subsequent launcher validation.
+The current static contract covers twenty required adapters across ten specialist roles and two providers. Counted CLI/App Server execution and native context reporting have later live validation records in the toolkit documentation. Those executions load role instructions explicitly; native named-role discovery and an end-to-end design-to-implementation workflow remain unverified. The dated record below describes the original adapter check and does not summarize subsequent launcher validation.
 
 ## Verification Record: 2026-10-18
 

@@ -16,7 +16,7 @@ For an incremental feature, first use [feature intake](feature-workflow.md) and 
 | Session | Where | Role |
 | --- | --- | --- |
 | Project session | Claude Code opened in the project root | **Coordinator**: prepares tasks, launches specialists, reads their outputs, records verification and approval evidence, commits per policy. Never implements the delegated work itself while a specialist owns it. |
-| Specialist process | `claude -p` child started by `guardian.py launch` | One bounded role (`requirements-auditor`, `hld-architect`, `hld-auditor`, `lld-architect`, `lld-auditor`, `implementer`, `tester`, `mutation-tester`, or `guardian`) with the role instructions, write access only to declared paths, no permission prompts, no MCP servers, one turn. `requirements-analyst` is the exception: its interview needs the user, so the coordinator session adopts that role instead of launching a child, which can only queue questions. |
+| Specialist process | `claude -p` child started by `guardian.py launch` | One bounded role (`requirements-auditor`, `hld-architect`, `hld-auditor`, `lld-architect`, `lld-auditor`, `implementer`, `tester`, `mutation-tester`, `code-reviewer`, or `guardian`) with the role instructions, write access only to declared paths, no permission prompts, no MCP servers, one turn. `requirements-analyst` is the exception: its interview needs the user, so the coordinator session adopts that role instead of launching a child, which can only queue questions. |
 
 Both run on the same account. The project's cost policy decides concurrency; the example project allows one specialist at a time.
 
@@ -54,7 +54,8 @@ Keep task briefs and assignment files in the repository so they are reviewable, 
 | 7 | `implementer` | approved LLD | changed source files (list the key ones as evidence) | `--write-scope "<Domain>/Source/<area>/**"` | project verification checks pass |
 | 8 | `tester` | approved LLD, implementation | test files and a test report | `--write-scope "<Domain>/Source/UnitTests/**"` | checks pass; independent of the implementer's context |
 | 9 | mutation-tester, when required for critical changes or requested | passing baseline, exact code/tests, approved contracts | assigned mutation report and isolated evidence | report and disposable mutation paths only | required findings independently resolved; incomplete review is not a pass |
-| 10 | coordinator | everything | commit on the task branch per commit policy | — | consuming project Git and acceptance policies |
+| 10 | code-reviewer | exact candidate/target, code, tests, contracts and docs | durable review comments, finding closure evidence and verdict | assigned review/evidence only | current PASS, no unresolved findings, matching code/documentation |
+| 11 | coordinator | reviewed candidate and passing checks | integrate through Gitflow under saved Git policy | — | independent review plus project approval and acceptance policies |
 
 Mutation review follows the [mutation-testing guide](mutation-testing.md): the tester owns test improvements, the mutation-tester verifies them independently, and the coordinator records acceptance. Existing routing policies need an explicit route for the new optional role before a launch.
 
@@ -197,3 +198,7 @@ then run the cycle with the guardian toolkit (C:\Dev\GitRepos\agent-project-temp
 plan-runtime → launch --transport exec → I review → confirm-progress → accept-completion. One specialist at a time;
 never launch without showing me the assignment.
 ```
+
+## Gitflow and Code Review
+
+Follow [the change workflow](git-workflow.md) for every change. Code-reviewer checks code against current documentation, leaves comments and independently verifies repairs before integration. Configure an explicit routing profile and compaction threshold before requesting those guardian operations for this role; legacy saved policies remain unchanged. A missing route or unavailable independent reviewer blocks integration, not a reason to self-approve.

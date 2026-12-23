@@ -11,10 +11,10 @@ The public repository is on [GitHub](https://github.com/MarioCorona/agent-projec
 
 ## Install, Initialize and Start
 
-Install version 1.3.1 on Linux/macOS:
+Install version 1.4.0 on Linux/macOS:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.3.1","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.4.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 See [installation](docs/installation.md#install-with-one-command) for Windows CMD, PowerShell, custom locations and development versions. From an existing download, run `python3 scripts/install.py`.
@@ -110,3 +110,7 @@ The gate runs the full offline test suite, generated-document checks, adapter va
 ## License
 
 Code, documentation, templates, adapters and examples use the [MIT License](LICENSE), copyright 2026 Mario Corona. Generated projects retain toolkit notices; their application's license remains their owner's decision. See [licensing](docs/licensing.md).
+
+## Gitflow and Code Review
+
+Changes follow [Gitflow and independent review](docs/git-workflow.md). The `code-reviewer` specialist leaves durable comments on every change, verifies code/documentation correspondence and independently closes findings before integration. Existing projects adopt these instructions through explicit toolkit migration; saved permissions and pins are preserved.

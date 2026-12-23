@@ -11,7 +11,8 @@
     "implementer": 75,
     "tester": 75,
     "guardian": null,
-    "mutation-tester": 75
+    "mutation-tester": 75,
+    "code-reviewer": 75
   },
   "checkpoint_occupied_percent": 80,
   "max_compactions_per_session": 2,

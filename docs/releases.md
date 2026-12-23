@@ -16,11 +16,20 @@ SPDX-License-Identifier: MIT
 
 The initial named release is `1.0.0`, compatibility generation `1`. Older records remain supported through their hashes. Human versions never relax snapshot verification or silently migrate pins. Documentation-only changes still change hashes without necessarily changing compatibility generation.
 
-Stable commands select `release/v1.3.1`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
+Stable commands select `release/v1.4.0`. The exporter publishes allowlisted branches only, so releases use versioned branches rather than unreviewed tags. Create each branch from its tested release commit and explicitly allowlist it in the private publication policy. Candidate branches may advance in the private upstream while validation is pending. Freeze each release ref at its first verified public publication, then protect it against updates/force-pushes on both hosts. Create a new release branch for subsequent versions. Host protection requires administrator configuration; this repository does not automatically establish it.
 
 Use `python3 scripts/install.py --print-command --ref main` explicitly for development snapshots. They retain their base human version plus a distinct content hash and are not interchangeable with stable artifacts.
 
 Before releasing, run `python3 scripts/verify.py --filtered`, commit, prepare the filtered export and run `--prepared PATH --validate` before `--publish`. Validation checks every exact exported branch tip. Missing, failed or stale validation blocks publication. See [publication](repository-mirroring.md).
+
+## 1.4.0
+
+- Retain the guardian completion-reconciliation correction already integrated in development.
+
+- Add Gitflow with independent code-reviewer comments and a repair loop before every integration.
+- Check code/documentation correspondence, exact candidate/target identities and current verification evidence; incomplete review blocks integration.
+- Install twenty adapters across ten roles, with bounded reviewer write ownership and explicit guardian review routing.
+- Preserve existing project policies, runtime settings and pins; migration remains explicit and host protections remain administrator-managed.
 
 ## 1.3.1
 

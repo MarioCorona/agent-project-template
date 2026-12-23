@@ -13,7 +13,7 @@ import tomllib
 ROLES = {
     "requirements-analyst", "requirements-auditor",
     "hld-architect", "hld-auditor", "lld-architect", "lld-auditor",
-    "implementer", "tester", "mutation-tester",
+    "implementer", "tester", "mutation-tester", "code-reviewer",
 }
 
 
@@ -73,7 +73,7 @@ def validate(target, shared, project=False, providers=None):
             require(isinstance(fields.get("tools"), str), f"{role}: tools must be a comma-separated string")
             tools = {part.strip() for part in fields["tools"].split(",")}
             expected = {"Read", "Grep", "Glob", "Write", "Bash"}
-            if not role.endswith("auditor") and role != "mutation-tester":
+            if not role.endswith("auditor") and role not in {"mutation-tester", "code-reviewer"}:
                 expected.add("Edit")
             require(tools == expected, f"{role}: unexpected Claude tool surface")
             loaded["Claude"] = (fields, body)

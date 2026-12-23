@@ -24,6 +24,9 @@ SPDX-License-Identifier: MIT
 
 ## Repository Scope
 
+- Follow Gitflow for changes: use a task branch from `develop`, integrate reviewed work into `develop`, prepare releases from `develop`, and integrate releases into `main` and back into `develop`. Hotfixes start from `main` and return to both branches. Existing frozen release refs remain immutable.
+- Assign an independent `code-reviewer` for every change, including documentation and tooling. Follow `docs/git-workflow.md`; retain review comments and resolution evidence. Integration requires a current `PASS` on the exact changes, no unresolved findings, current code/documentation correspondence, and passing required checks. Missing independent review blocks integration; it grants no extra push or publication authority.
+
 - The private upstream and public GitHub export have distinct histories. Never push private source branches directly to GitHub or configure a full mirror/dual push. Follow `docs/repository-mirroring.md`; the public exporter uses private configuration, an explicit branch allowlist and verified content filtering. Preserve upstream history and publish only the reviewed export.
 - Keep private host addresses and publication settings under `.gitea/`, which is excluded from public history. The shared installer defaults to GitHub. Edit root `README.md` and `docs/installation.md` as canonical public documentation; regenerate views with `python3 scripts/render_host_docs.py` and check them with `--check`.
 

@@ -252,6 +252,7 @@ def render_files(answers):
     files['docs/supervision-startup.md'] = (REPOSITORY / 'docs/supervision-startup.md').read_text(encoding='utf-8')
     files['docs/feature-workflow.md'] = (REPOSITORY / 'docs/feature-workflow.md').read_text(encoding='utf-8')
     files['docs/feature-plans.md'] = (REPOSITORY / 'docs/feature-plans.md').read_text(encoding='utf-8')
+    files['docs/git-workflow.md'] = (REPOSITORY / 'docs/git-workflow.md').read_text(encoding='utf-8')
     files['scripts/validate_adapters.py'] = (REPOSITORY / 'scripts/validate_adapters.py').read_text(encoding='utf-8')
     files['docs/licenses/agents-monitor/LICENSE'] = (REPOSITORY / 'LICENSE').read_text(encoding='utf-8')
     readme = files['README.md'].replace('<Project Name>', answers['name'])

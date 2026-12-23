@@ -18,24 +18,24 @@ The toolkit provides a user-local installer and the `agents-monitor init` comman
 On Linux/macOS or a POSIX shell, copy this single command into the destination machine:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.3.1","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.4.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 For Windows Command Prompt (CMD, including Cmder's default CMD shell), use `python` with double quotes around the program. CMD does not treat single quotes as argument delimiters:
 
 ```bat
-python -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','release/v1.3.1','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+python -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','release/v1.4.0','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
 ```
 
 For Windows PowerShell, use the Python launcher:
 
 ```powershell
-py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','release/v1.3.1','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
+py -3 -c "import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit('Python 3.11+ is required'); t=tempfile.TemporaryDirectory(prefix='agents-monitor-download-'); p=Path(t.name)/'toolkit'; subprocess.run(['git','clone','--depth','1','--branch','release/v1.4.0','--','https://github.com/MarioCorona/agent-project-template.git']+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/'scripts/install.py')]+[],check=True,timeout=120); t.cleanup()"
 ```
 
 Prerequisites are Python 3.11+, Git, and HTTPS access to `https://github.com/MarioCorona/agent-project-template.git`. The default download uses the public domain and does not require Meshnet or SSH configuration. If the repository requires authentication, the destination machine still needs authorized Git credentials; a public server domain does not itself grant anonymous repository access. The bootstrap does not publish the repository, copy credentials, change transport verification settings, or install system prerequisites.
 
-The command creates a temporary directory, shallow-clones the stable `release/v1.3.1` ref, runs the existing user-local installer with the same Python interpreter, and cleans up the download. Both clone and install have individual 120-second subprocess deadlines and no automatic retry. A failed download prevents installation; an installer failure retains existing user commands and earlier installed snapshots. The standalone command works without a pre-existing checkout and leaves its independent installed snapshot after the temporary clone is removed.
+The command creates a temporary directory, shallow-clones the stable `release/v1.4.0` ref, runs the existing user-local installer with the same Python interpreter, and cleans up the download. Both clone and install have individual 120-second subprocess deadlines and no automatic retry. A failed download prevents installation; an installer failure retains existing user commands and earlier installed snapshots. The standalone command works without a pre-existing checkout and leaves its independent installed snapshot after the temporary clone is removed.
 
 The local installer prints the command path and exact source revision. Existing `PATH` behavior remains unchanged; use the reported absolute command path if the launcher directory is not already available. Repeating the bootstrap installs the current selected version while preserving previous snapshots and existing consuming-project pins. It starts no model, monitor or consuming-project initialization.
 
@@ -324,8 +324,12 @@ python3 -m unittest discover -s test -v
 
 Use `agents-monitor export-config . --output /private/path/preferences.json` before moving to another machine. Install the toolkit there, clone the application and run `agents-monitor import-config . --input /private/path/preferences.json`. Both commands support `--dry-run`; import refuses to replace existing saved configuration. The profile includes confirmed identity, languages, tool/runtime choices and verification descriptions. It excludes approval policies, Git/delegation/cost authority, account bindings, monitor/compaction state and supervision consent. Review prose for private information before sharing it. Missing authority remains pending on the destination.
 
-`agents-monitor --version` reports the human release, compatibility generation and exact immutable content hash. Stable bootstrap commands select `release/v1.3.1`; use `--print-command --ref main` explicitly for development. Project migration always remains explicit, even for documentation-only hash changes. See [release policy](releases.md).
+`agents-monitor --version` reports the human release, compatibility generation and exact immutable content hash. Stable bootstrap commands select `release/v1.4.0`; use `--print-command --ref main` explicitly for development. Project migration always remains explicit, even for documentation-only hash changes. See [release policy](releases.md).
 
 `AGENTS_MONITOR_DATA_DIR` selects a separate user-data prefix and its `bin` directory when explicit installation paths are absent. Tests and validation use temporary values instead of changing a user's home or consulting their real installation. Explicit `--prefix` and `--bin-dir` remain available.
 
 Retained file replacements are stored in `.agents-monitor-recovery/` beside their destination. The generated `.gitignore` ignores this name at every depth. Storage must support hard links; unsupported filesystems fail safely and retain the displaced original. Recovery data can contain private configuration; do not publish it. Use the [recovery commands](project-operations.md#recover-file-replacements) before manually cleaning it up.
+
+## Gitflow and Independent Change Review
+
+Newly initialized projects receive [Gitflow instructions](git-workflow.md) and the `code-reviewer` role for both selected providers. Every change requires durable review comments, current documentation, and an independent PASS with no unresolved findings before integration. Initialization creates no branches or host protections and grants no extra Git/delegation authority. Existing projects receive the files through explicit `agents-monitor update .`; saved configuration and custom files remain protected. Explicit runtime profiles must confirm the new role settings before generation; guardian routes and compaction thresholds are configured separately, never inferred for saved projects.
