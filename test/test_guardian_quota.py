@@ -177,6 +177,33 @@ for line in sys.stdin:
         with self.assertRaises(TimeoutError):
             CodexQuotaReader([sys.executable, '-c', 'import time; time.sleep(10)'], timeout=0.2).read()
 
+    def test_read_only_provider_startup_has_actionable_redacted_diagnostic(self):
+        body = 'import sys; sys.stderr.write("Error: Read-only file system; private-auth-marker\\n"); sys.stderr.flush(); sys.exit(1)'
+        with self.assertRaisesRegex(ValueError, 'host_read_only') as caught:
+            CodexQuotaReader([sys.executable, '-c', body], timeout=2).read()
+        self.assertNotIn('private-auth-marker', str(caught.exception))
+
+    def test_provider_stderr_is_not_parsed_as_quota_or_persisted(self):
+        body = '''import json,sys
+sys.stderr.write('private-auth-marker\\n'*10000); sys.stderr.flush()
+for line in sys.stdin:
+ value=json.loads(line)
+ if value['method']=='initialize': print(json.dumps({'id':value['id'],'result':{}}),flush=True)
+ if value['method']=='account/rateLimits/read': print(json.dumps({'id':value['id'],'result':{'rateLimits':{'primary':{'usedPercent':25,'windowDurationMins':10080,'resetsAt':1001000000}}}}),flush=True)
+'''
+        result = CodexQuotaReader([sys.executable, '-c', body], timeout=3).read()
+        self.assertEqual(result['windows'][0]['used_percent'], 25)
+        self.assertNotIn('private-auth-marker', json.dumps(result))
+
+    def test_provider_closing_without_stderr_reports_generic_host_hint(self):
+        with self.assertRaisesRegex(ValueError, 'startup and host permissions'):
+            CodexQuotaReader([sys.executable, '-c', 'pass'], timeout=2).read()
+
+    def test_excessive_provider_diagnostics_are_bounded(self):
+        body = 'import sys,time; sys.stderr.write("x"*(2*1024*1024)); sys.stderr.flush(); time.sleep(10)'
+        with self.assertRaisesRegex(ValueError, 'diagnostics exceed'):
+            CodexQuotaReader([sys.executable, '-c', body], timeout=3).read()
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -11,10 +11,10 @@ The public repository is on [GitHub](https://github.com/MarioCorona/agent-projec
 
 ## Install, Initialize and Start
 
-Install version 1.3.0 on Linux/macOS:
+Install version 1.3.1 on Linux/macOS:
 
 ```sh
-python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.3.0","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
+python3 -c 'import subprocess,sys,tempfile; from pathlib import Path; sys.version_info >= (3,11) or sys.exit("Python 3.11+ is required"); t=tempfile.TemporaryDirectory(prefix="agents-monitor-download-"); p=Path(t.name)/"toolkit"; subprocess.run(["git","clone","--depth","1","--branch","release/v1.3.1","--","https://github.com/MarioCorona/agent-project-template.git"]+[str(p)],check=True,timeout=120); subprocess.run([sys.executable,str(p/"scripts/install.py")]+[],check=True,timeout=120); t.cleanup()'
 ```
 
 See [installation](docs/installation.md#install-with-one-command) for Windows CMD, PowerShell, custom locations and development versions. From an existing download, run `python3 scripts/install.py`.
@@ -64,6 +64,8 @@ agents-monitor supervision stop
 ```
 
 `doctor` inspects prerequisites; `status` reports observed configuration, watcher heartbeat and registered-run coverage. A running watcher does not establish available quota or adopt the interactive assistant. Missing telemetry keeps admission closed. Start requires saved consent or an explicitly accepted session offer. See [operations and troubleshooting](docs/project-operations.md) and [the supervision offer](docs/supervision-startup.md).
+
+Watcher liveness requires a held owner lock and a fresh heartbeat, including when host isolation hides or reuses a PID. Run quota refresh and supervision on a persistent host with provider startup permissions; verify status independently after start. Failed/unobserved quota refresh exits 2 and reports a redacted host diagnostic. Existing checkpoint gates, counters and Git authority remain unchanged. See [persistent-host requirements](docs/project-operations.md#persistent-host-and-provider-permissions).
 
 ## Update or Move a Project
 

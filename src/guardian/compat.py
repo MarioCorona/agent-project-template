@@ -8,6 +8,7 @@ process-group implementation; Windows uses job-free equivalents with the documen
 """
 
 import os
+import errno
 from pathlib import Path
 import queue
 import shutil
@@ -192,6 +193,34 @@ def process_exists(pid):
     except PermissionError:
         return True
     return True
+
+
+def lock_is_held(path):
+    """Probe an existing owner lock without creating or writing a file.
+
+    PIDs can be invisible or reused across execution namespaces. A conflicting
+    kernel lock on shared host storage provides independent owner evidence.
+    None means the lock cannot be inspected, never affirmative liveness.
+    """
+    try:
+        stream = Path(path).open('rb')
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+    with stream:
+        try:
+            if WINDOWS:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBRLCK, 1)
+            else:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            return True if error.errno in {errno.EACCES, errno.EAGAIN} else None
+        if WINDOWS:
+            msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+        return False
 
 
 def interrupt_process(process):

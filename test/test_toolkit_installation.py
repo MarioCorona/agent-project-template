@@ -1019,6 +1019,48 @@ class ToolkitInstallationTests(unittest.TestCase):
         result = json.loads(self.tool('supervision', 'stop', '--target', self.project).stdout)
         self.assertEqual(result['status'], 'not_running')
 
+    def test_fresh_reused_pid_without_owner_lock_is_not_running(self):
+        import time
+        from src.guardian import compat
+        self.install()
+        self.initialize()
+        runtime = self.project / '.agent-runtime/supervision'
+        runtime.mkdir(parents=True)
+        (runtime / 'service.json').write_text(json.dumps(dict(schema_version=1, token='e'*32, pid=os.getpid(),
+            boot=compat.boot_identifier(), state='running', heartbeat=time.monotonic())), encoding='utf-8')
+        before = self.snapshot()
+        result = json.loads(self.tool('status', self.project).stdout)
+        self.assertFalse(result['watcher']['running'])
+        self.assertTrue(result['watcher']['pid_visible'])
+        self.assertFalse(result['watcher']['owner_lock_held'])
+        self.assertEqual(self.snapshot(), before)
+
+    def test_owned_heartbeat_remains_visible_when_pid_is_not_visible(self):
+        from unittest.mock import patch
+        import time
+        from scripts import project_operations
+        from scripts.file_transactions import writer_lock
+        self.project.mkdir()
+        runtime = self.project / '.agent-runtime/supervision'
+        runtime.mkdir(parents=True)
+        token = 'd'*32
+        owner = 'owner-' + token + '.lock'
+        (runtime / 'service.json').write_text(json.dumps(dict(schema_version=1, token=token, pid=os.getpid(),
+            boot=project_operations.compat.boot_identifier(), state='running', heartbeat=time.monotonic(), owner_lock=owner)), encoding='utf-8')
+        with writer_lock(runtime / owner), patch.object(project_operations.compat, 'process_exists', return_value=False):
+            result = project_operations.watcher(self.project)
+            self.assertTrue(result['running'])
+            self.assertFalse(result['pid_visible'])
+            self.assertTrue(result['owner_lock_held'])
+        self.assertFalse(project_operations.watcher(self.project)['running'])
+
+    def test_refresh_quota_surfaces_failed_poll_and_preserves_closed_gate(self):
+        self.configure_supervision()
+        result = json.loads(self.tool('guardian', '--workspace', self.project, 'refresh-quota', expected=2).stdout)
+        self.assertEqual(result['stage'], 'UNKNOWN')
+        self.assertFalse(result['admission'])
+        self.assertIn('fresh observations', result['poll_error'])
+
 
     def test_cached_update_notice_reaches_native_start_without_project_changes(self):
         import time

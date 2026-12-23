@@ -315,6 +315,8 @@ def main():
         else:
             result = controller.inspect()
         print(json.dumps(result, indent=2))
+        if args.command == 'refresh-quota' and (result.get('poll_error') or result.get('stage') == 'UNKNOWN'):
+            return 2
         return 1 if args.command == 'launch' and result['state'] != 'COMPLETED' else 0
     except (ValueError, TypeError, OSError, sqlite3.Error) as error:
         print(json.dumps({'status': 'error', 'message': str(error)}), file=sys.stderr)

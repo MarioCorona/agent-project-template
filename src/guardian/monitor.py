@@ -125,7 +125,9 @@ class Monitor:
                     error = failure
                 finally:
                     registry.finish_poll(lease, error)
-            return registry.status()
+            result = registry.status()
+            result['poll_error'] = registry.get('poll_error')
+            return result
         finally:
             registry.close()
 

@@ -62,12 +62,20 @@ def watcher(root):
             type(record.get('pid')) is int and record['pid'] > 0 and
             type(record.get('heartbeat')) in {int, float}, 'Invalid supervision process record')
     alive = compat.process_exists(record['pid'])
+    owner_name = 'owner-' + record['token'] + '.lock'
+    require(record.get('owner_lock') is None or record.get('owner_lock') == owner_name, 'Invalid supervision owner lock identity')
+    lock = bootstrap.safe_path(root, '.agent-runtime/supervision/' + (owner_name if record.get('owner_lock') else 'owner.lock'))
+    held = compat.lock_is_held(lock)
     age = time.monotonic() - record['heartbeat']
     fresh = record.get('boot') == compat.boot_identifier() and 0 <= age < 6
-    running = record.get('state') == 'running' and alive and fresh
+    running = record.get('state') == 'running' and held is True and fresh
     return dict(record, state='running' if running else record.get('state') if
                 record.get('state') in {'stopped', 'failed'} else 'stale', running=running,
-                heartbeat_age_seconds=max(0, age), log=str(folder / 'service.log'))
+                heartbeat_age_seconds=max(0, age), owner_lock_held=held, pid_visible=alive,
+                ownership='token_lock' if record.get('owner_lock') else 'legacy_owner_lock',
+                observation_reason='fresh_owned_heartbeat' if running else 'owner_lock_unavailable' if held is None else
+                'owner_not_running' if held is False else 'heartbeat_stale_or_terminal',
+                log=str(folder / 'service.log'))
 
 
 def status(root):
@@ -167,7 +175,7 @@ def supervise(root, action, session_consent=False):
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         current = watcher(root)
-        if current['running']:
+        if current['running'] and (current.get('token') == token or current.get('owner_lock')):
             return dict(status='started' if current.get('token') == token else 'already_running',
                         watcher=current, interactive_session_supervised=False, model_calls=0)
         if child.poll() is not None:
@@ -184,9 +192,11 @@ def worker(root, token):
     from guardian.monitor import Monitor
     folder = runtime(root)
     try:
-        with writer_lock(bootstrap.safe_path(root, '.agent-runtime/supervision/owner.lock')):
+        owner_name = 'owner-' + token + '.lock'
+        with writer_lock(bootstrap.safe_path(root, '.agent-runtime/supervision/owner.lock')), \
+                writer_lock(bootstrap.safe_path(root, '.agent-runtime/supervision/' + owner_name)):
             record = dict(schema_version=1, token=token, pid=os.getpid(), boot=compat.boot_identifier(),
-                          state='running', heartbeat=time.monotonic())
+                          state='running', heartbeat=time.monotonic(), owner_lock=owner_name)
             controller = None
             try:
                 details = ledger(root)

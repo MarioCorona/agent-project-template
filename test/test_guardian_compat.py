@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from src.guardian import compat
+from scripts.file_transactions import writer_lock
 
 
 class OwnedPublicationTests(unittest.TestCase):
@@ -46,6 +47,16 @@ class OwnedPublicationTests(unittest.TestCase):
             self.assertLess(time.monotonic() - started, 1)
         self.assertEqual(self.source.read_text(), 'new')
         self.assertEqual(self.target.read_text(), 'old')
+
+    def test_read_only_owner_probe_observes_lock_and_release_without_writes(self):
+        path = self.source.with_name('owner.lock')
+        self.assertFalse(compat.lock_is_held(path))
+        self.assertFalse(path.exists())
+        with writer_lock(path):
+            self.assertTrue(compat.lock_is_held(path))
+        before = path.read_bytes()
+        self.assertFalse(compat.lock_is_held(path))
+        self.assertEqual(path.read_bytes(), before)
 
     def test_other_permission_errors_are_not_retried(self):
         with patch.object(compat, 'WINDOWS', True), patch.object(Path, 'replace', side_effect=self.collision(999)) as replace:
